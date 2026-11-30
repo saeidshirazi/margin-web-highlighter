@@ -147,31 +147,36 @@ async function render() {
         'On-device AI is unavailable in this browser. Use Chrome with Gemini Nano.';
       return;
     }
-    panelAIController?.abort();
+    if (panelAIController || version !== renderVersion) return;
     panelAIController = new AbortController();
     const signal = panelAIController.signal;
     aiSummaryBtn.disabled = true;
     aiAskBtn.disabled = true;
     aiStatus.textContent = kind === 'summary' ? 'Summarizing page locally…' : 'Thinking locally…';
+    currentAIResult = '';
+    aiCopyBtn.disabled = true;
+    aiSaveBtn.disabled = true;
     aiOutput.hidden = true;
     aiOutputContent.textContent = '';
     currentAITitle = kind === 'summary' ? 'Page Summary' : `Q: ${question}`;
     aiOutputTitle.textContent = currentAITitle;
     try {
       const pageText = await getPageText();
+      signal.throwIfAborted();
       const res = await localAI(
         kind,
         pageText,
         question,
         (s) => {
           // Show progress only when output hasn't started streaming yet.
-          if (aiOutput.hidden) aiStatus.textContent = s;
+          if (!signal.aborted && aiOutput.hidden) aiStatus.textContent = s;
         },
         signal,
         globalThis,
         {
           // Stream text into the output card word-by-word so users see it immediately.
           onChunk: (chunk) => {
+            if (signal.aborted) return;
             currentAIResult = chunk.trim();
             aiOutputContent.innerHTML = renderMarkdown(currentAIResult);
             aiOutput.hidden = false;
@@ -185,13 +190,18 @@ async function render() {
       aiOutputContent.innerHTML = renderMarkdown(currentAIResult);
       aiOutput.hidden = false;
       aiStatus.textContent = '';
+      aiCopyBtn.disabled = !currentAIResult;
+      aiSaveBtn.disabled = !currentAIResult;
     } catch (err) {
       if (!signal.aborted) {
         aiStatus.textContent = err.message;
       }
     } finally {
-      aiSummaryBtn.disabled = false;
-      aiAskBtn.disabled = false;
+      if (!signal.aborted) {
+        panelAIController = null;
+        aiSummaryBtn.disabled = false;
+        aiAskBtn.disabled = false;
+      }
     }
   };
 

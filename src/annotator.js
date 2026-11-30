@@ -426,12 +426,18 @@ export function createAnnotator({
     // so they are ready by the time the user clicks Explain / Summarize.
     // sessions[kind] holds a Promise<session|null> that resolves quickly on the second call.
     const aiSessions = {};
+    const aiLifetime = new win.AbortController();
     const warmSession = (kind) => {
-      if (!aiSessions[kind] && hasLocalAI(kind === 'summary' ? 'summary' : 'text', win)) {
+      if (
+        !onAI &&
+        !aiLifetime.signal.aborted &&
+        !aiSessions[kind] &&
+        hasLocalAI(kind === 'summary' ? 'summary' : 'text', win)
+      ) {
         aiSessions[kind] = createAISession(
           kind === 'summary' ? 'summary' : 'text',
           () => {},
-          undefined,
+          aiLifetime.signal,
           win,
         );
       }
@@ -440,6 +446,7 @@ export function createAnnotator({
     warmSession('explain');
 
     const destroyAISessions = () => {
+      aiLifetime.abort();
       for (const p of Object.values(aiSessions)) {
         p?.then((s) => s?.destroy?.()).catch(() => {});
       }
@@ -484,23 +491,30 @@ export function createAnnotator({
         aiBody.hidden = false;
         aiToggle.setAttribute('aria-expanded', 'true');
       }
-      aiController?.abort();
+      if (aiController || aiLifetime.signal.aborted) return;
       aiController = new win.AbortController();
       const signal = aiController.signal;
       aiButtons.forEach((b) => (b.disabled = true));
       if (aiStatus)
         aiStatus.textContent = kind === 'tags' ? 'Generating tags…' : 'Working locally…';
+      currentAIResult = '';
+      box
+        .querySelectorAll('[data-ai-add-to-note], [data-ai-copy]')
+        .forEach((b) => (b.disabled = true));
       if (kind !== 'tags' && aiResultBox) {
         aiResultBox.hidden = true;
         if (aiResultText) aiResultText.textContent = '';
       }
 
+      let preWarmedSession;
       try {
         // Try to get the pre-warmed session (may already be ready).
         const warmKey = kind === 'summary' ? 'summary' : 'explain';
-        const preWarmedSession = aiSessions[warmKey] ? await aiSessions[warmKey] : null;
+        const pendingSession = aiSessions[warmKey];
         // Clear the slot so the next call creates a fresh session.
         delete aiSessions[warmKey];
+        preWarmedSession = pendingSession ? await pendingSession : null;
+        signal.throwIfAborted();
 
         const res = onAI
           ? await onAI(kind, item.text, signal)
@@ -509,7 +523,7 @@ export function createAnnotator({
               item.text,
               '',
               (s) => {
-                if (aiStatus && s) aiStatus.textContent = s;
+                if (!signal.aborted && aiStatus && s) aiStatus.textContent = s;
               },
               signal,
               win,
@@ -519,6 +533,7 @@ export function createAnnotator({
                 onChunk:
                   kind !== 'tags' && aiResultText
                     ? (chunk) => {
+                        if (signal.aborted) return;
                         currentAIResult = chunk.trim();
                         aiResultText.textContent = currentAIResult;
                         if (aiResultBox) aiResultBox.hidden = false;
@@ -549,6 +564,9 @@ export function createAnnotator({
           currentAIResult = String(res || '').trim();
           if (aiResultText) aiResultText.textContent = currentAIResult;
           if (aiResultBox) aiResultBox.hidden = false;
+          box
+            .querySelectorAll('[data-ai-add-to-note], [data-ai-copy]')
+            .forEach((b) => (b.disabled = !currentAIResult));
         }
         if (aiStatus) aiStatus.textContent = '';
 
@@ -560,7 +578,11 @@ export function createAnnotator({
           toast(err.message);
         }
       } finally {
-        aiButtons.forEach((b) => (b.disabled = false));
+        preWarmedSession?.destroy?.();
+        if (aiController?.signal === signal) aiController = undefined;
+        if (!aiLifetime.signal.aborted) {
+          aiButtons.forEach((b) => (b.disabled = false));
+        }
       }
     };
 

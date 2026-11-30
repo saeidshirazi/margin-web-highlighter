@@ -171,7 +171,7 @@ test('createAISession and localAI support session reuse and streaming', async ()
         create: async () => ({
           promptStreaming: async function* () {
             yield 'Hello';
-            yield 'Hello world';
+            yield ' world';
           },
           destroy() {
             destroyed++;

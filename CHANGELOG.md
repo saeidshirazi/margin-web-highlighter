@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.17
+
+- Fix streamed AI responses losing earlier words by accumulating the native API's incremental chunks in the annotation card, side panel, and library Explain dialog.
+- Release consumed pre-warmed sessions after each run and clean up sessions created after an editor closes. Background pre-warming only uses models that are already downloaded.
+- Forward cancellation through summary creation and generation; cancelled and empty responses no longer count as completed results.
+- Keep copy, add-to-note, and save actions disabled until generation completes; prevent overlapping requests and stale UI updates after closing or refreshing.
+- Add focused AI regression tests and a Chromium UI suite covering streaming, summaries, tags, Q&A, note saving, cancellation, errors, and session cleanup. Run the AI UI suite in CI.
+
 ## 0.9.16
 
 - **AI response now streams word-by-word** — text appears immediately as Gemini Nano generates it, instead of waiting for the full response. Works in the floating annotation card, the side panel, and the library Explain dialog.

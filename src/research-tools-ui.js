@@ -12,13 +12,14 @@ export function openResearchTool(kind, page, highlight, refresh) {
   }
   const title = explain ? 'Explain highlight' : 'Key points';
   const points = explain ? [] : keyPoints(source);
+  let generating = false;
   const modal = dialog({
     title,
     submit: 'Save to note',
     body: `${highlight ? `<blockquote>${esc(highlight.text)}</blockquote>` : `<p><strong>${esc(page.title)}</strong></p>`}
       ${explain ? '<p class="muted">Uses a compatible on-device model. Review the explanation before saving.</p><button type="button" data-generate-explanation>Generate explanation</button><p role="status" data-explanation-status></p><div class="research-answer" data-explanation-result></div>' : `<p class="muted">Selected excerpts from the original text.${source.trim().length > 24000 ? ' Uses the first 24,000 characters.' : ''}</p><ul>${points.map((point) => `<li>${esc(point)}</li>`).join('')}</ul>`}`,
     onSubmit: async () => {
-      if (!result) return false;
+      if (generating || !result) return false;
       await api('append-note', {
         pageId: page.id,
         highlightId: highlight?.id,
@@ -43,6 +44,8 @@ export function openResearchTool(kind, page, highlight, refresh) {
     return;
   }
   generate.onclick = async () => {
+    if (generating || controller.signal.aborted) return;
+    generating = true;
     generate.disabled = true;
     save.disabled = true;
     result = '';
@@ -56,28 +59,33 @@ export function openResearchTool(kind, page, highlight, refresh) {
           explanationSource(page, highlight),
           '',
           (message) => {
-            if (output.textContent === '') status.textContent = message;
+            if (!controller.signal.aborted && output.textContent === '')
+              status.textContent = message;
           },
           controller.signal,
           globalThis,
           {
             onChunk: (chunk) => {
+              if (controller.signal.aborted) return;
               result = chunk.trim();
               output.textContent = result;
               status.textContent = '';
-              if (result) save.disabled = false;
             },
           },
         )
       ).trim();
+      controller.signal.throwIfAborted();
       if (!result) throw new Error('The model returned no explanation. Try again.');
       output.textContent = result;
       status.textContent = '';
       save.disabled = false;
     } catch (error) {
+      result = '';
+      save.disabled = true;
       if (!controller.signal.aborted) status.textContent = error.message;
     } finally {
-      generate.disabled = false;
+      generating = false;
+      if (!controller.signal.aborted) generate.disabled = false;
     }
   };
 }
