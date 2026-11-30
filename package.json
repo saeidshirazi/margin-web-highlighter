@@ -1,6 +1,6 @@
 {
   "name": "margin-local-highlighter",
-  "version": "0.9.17",
+  "version": "0.9.18",
   "private": true,
   "type": "module",
   "description": "Local-first web highlighter for Chrome, Edge, Brave and Firefox",
@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:research-assistant": "node tests/research-assistant-e2e.mjs",
     "test:ai": "node tests/ai-e2e.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "check": "npm run lint && npm run test && npm run build",

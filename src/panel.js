@@ -1,3 +1,11 @@
+import {
+  researchSources,
+  researchPrompt,
+  attributedAnswer,
+  citationNotice,
+} from './research-assistant.js';
+import { renderCitedAnswer } from './research-assistant-ui.js';
+import { showAIReadiness } from './ai-readiness-ui.js';
 import { extension } from './platform.js';
 import { renderMarkdown } from './markup.js';
 import { api } from './api.js';
@@ -42,7 +50,7 @@ async function render() {
   const data = await api('page-data', { url });
   if (version !== renderVersion) return;
   applyTheme(data.settings.theme);
-  root.innerHTML = `<div class="panel"><div class="row between"><div class="brand">${icon('logo', 24)}margin</div><button class="icon-btn" id="library" aria-label="Open library">${icon('external')}</button></div><h1>${esc(data.page?.title || tab.title || 'This page')}</h1><p class="muted small">${data.highlights.length} highlights · saved on your device</p><div class="row wrap"><button id="save">${icon('bookmark', 15)}Save</button><button id="reader">${icon('book', 15)}Reader</button><button id="quick">${icon('flash', 15)}Quick</button><button id="note">+ Page note</button><button id="copy">Copy</button></div><section class="quick-inline"><label class="field">Quick note<textarea id="quick-note-text" rows="3" placeholder="Capture a thought while highlighting…" dir="auto">${esc(quickDrafts.get(url) || '')}</textarea></label><div class="row wrap"><button id="quick-note-save" class="primary">Save quick note</button><button id="quick-dictate" type="button" class="quick-mic-btn" title="Voice to text" aria-label="Voice to text">${icon('mic', 15)} <span>Dictate</span></button><button id="record-voice">Record / dictate</button><button id="read-aloud">Read aloud</button></div><p id="quick-status" class="muted small" role="status"></p></section><section class="ai-panel-section"><div class="row between"><strong class="small" style="display:flex;align-items:center;gap:5px">${icon('spark', 14)} On-Device AI</strong><button id="ai-page-summary" type="button" class="ghost small ai-btn" title="Summarize current page with local AI">${icon('spark', 12)} Summary</button></div><div class="ai-prompt-row row" style="margin-top:8px"><input id="ai-page-query" type="text" placeholder="Ask about this page…" dir="auto" style="flex:1" /><button id="ai-page-ask" type="button" class="primary small" style="min-width:48px">Ask</button></div><p id="ai-panel-status" class="muted small" role="status" style="margin:4px 0 0 0"></p><div id="ai-panel-output" class="ai-panel-card" hidden><div class="row between" style="margin-bottom:6px"><strong class="muted small" id="ai-output-title">Answer</strong><div class="row" style="gap:4px"><button id="ai-copy-output" class="ghost small">Copy</button><button id="ai-save-output" class="ghost small">Save to note</button></div></div><div id="ai-output-content" class="note-preview small"></div></div></section><div id="page-audio"></div>${data.page?.note ? `<div class="annotation note-preview">${renderMarkdown(data.page.note)}</div>` : ''}${data.highlights.map((h) => `<article class="annotation" style="--highlight:${h.color}"><blockquote>${esc(h.text)}</blockquote><div class="note-preview">${renderMarkdown(h.note || '')}</div><div class="tags">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="row" style="margin-top:10px"><button class="ghost small" data-focus="${esc(h.id)}">Find on page</button><button class="ghost small" data-edit="${esc(h.id)}">Edit</button></div></article>`).join('')}${data.highlights.length ? '' : '<div class="empty" style="margin-top:25px;padding:20px;min-height:210px"><h3>A thought worth keeping?</h3><p class="small">Select text on this page and choose a color. It will appear here automatically.</p></div>'}</div>`;
+  root.innerHTML = `<div class="panel"><div class="row between"><div class="brand">${icon('logo', 24)}margin</div><button class="icon-btn" id="library" aria-label="Open library">${icon('external')}</button></div><h1>${esc(data.page?.title || tab.title || 'This page')}</h1><p class="muted small">${data.highlights.length} highlights · saved on your device</p><div class="row wrap"><button id="save">${icon('bookmark', 15)}Save</button><button id="reader">${icon('book', 15)}Reader</button><button id="quick">${icon('flash', 15)}Quick</button><button id="note">+ Page note</button><button id="copy">Copy</button></div><section class="quick-inline"><label class="field">Quick note<textarea id="quick-note-text" rows="3" placeholder="Capture a thought while highlighting…" dir="auto">${esc(quickDrafts.get(url) || '')}</textarea></label><div class="row wrap"><button id="quick-note-save" class="primary">Save quick note</button><button id="quick-dictate" type="button" class="quick-mic-btn" title="Voice to text" aria-label="Voice to text">${icon('mic', 15)} <span>Dictate</span></button><button id="record-voice">Record / dictate</button><button id="read-aloud">Read aloud</button></div><p id="quick-status" class="muted small" role="status"></p></section><section class="ai-panel-section"><div class="row between"><strong class="small" style="display:flex;align-items:center;gap:5px">${icon('spark', 14)} On-Device AI</strong><button id="ai-page-summary" type="button" class="ghost small ai-btn" title="Summarize current page with local AI">${icon('spark', 12)} Summary</button></div><div class="ai-prompt-row row" style="margin-top:8px"><input id="ai-page-query" type="text" placeholder="Ask about this page…" dir="auto" style="flex:1" /><button id="ai-page-ask" type="button" class="primary small" style="min-width:48px">Ask</button></div><p id="ai-readiness" class="muted small" role="status"></p><button id="ai-stop" type="button" hidden>Stop generation</button><p id="ai-panel-status" class="muted small" role="status" style="margin:4px 0 0 0"></p><div id="ai-panel-output" class="ai-panel-card" hidden><div class="row between" style="margin-bottom:6px"><strong class="muted small" id="ai-output-title">Answer</strong><div class="row" style="gap:4px"><button id="ai-copy-output" class="ghost small">Copy</button><button id="ai-save-output" class="ghost small">Save to note</button></div></div><div id="ai-output-content" class="note-preview small"></div></div></section><div id="page-audio"></div>${data.page?.note ? `<div class="annotation note-preview">${renderMarkdown(data.page.note)}</div>` : ''}${data.highlights.map((h) => `<article class="annotation" style="--highlight:${h.color}"><blockquote>${esc(h.text)}</blockquote><div class="note-preview">${renderMarkdown(h.note || '')}</div><div class="tags">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="row" style="margin-top:10px"><button class="ghost small" data-focus="${esc(h.id)}">Find on page</button><button class="ghost small" data-edit="${esc(h.id)}">Edit</button></div></article>`).join('')}${data.highlights.length ? '' : '<div class="empty" style="margin-top:25px;padding:20px;min-height:210px"><h3>A thought worth keeping?</h3><p class="small">Select text on this page and choose a color. It will appear here automatically.</p></div>'}</div>`;
   root.querySelector('#library').onclick = () => api('open-library', { id: data.page?.id });
   root.querySelector('#quick-note-text').oninput = (e) => quickDrafts.set(url, e.target.value);
   const speechSupported = !!(globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition);
@@ -126,8 +134,16 @@ async function render() {
   const aiOutputContent = root.querySelector('#ai-output-content');
   const aiCopyBtn = root.querySelector('#ai-copy-output');
   const aiSaveBtn = root.querySelector('#ai-save-output');
+  showAIReadiness(root.querySelector('#ai-readiness'));
+  const aiStop = root.querySelector('#ai-stop');
+  aiStop.onclick = () => {
+    panelAIController?.abort();
+    aiStatus.textContent = 'Generation stopped. You can try again.';
+    aiStop.disabled = true;
+  };
   let currentAIResult = '';
   let currentAITitle = '';
+  let currentSources = [];
 
   const getPageText = async () => {
     if (data.page?.text) return data.page.text;
@@ -149,7 +165,10 @@ async function render() {
     }
     if (panelAIController || version !== renderVersion) return;
     panelAIController = new AbortController();
-    const signal = panelAIController.signal;
+    const controller = panelAIController;
+    const signal = controller.signal;
+    aiStop.hidden = false;
+    aiStop.disabled = false;
     aiSummaryBtn.disabled = true;
     aiAskBtn.disabled = true;
     aiStatus.textContent = kind === 'summary' ? 'Summarizing page locally…' : 'Thinking locally…';
@@ -163,9 +182,17 @@ async function render() {
     try {
       const pageText = await getPageText();
       signal.throwIfAborted();
+      currentSources =
+        kind === 'chat'
+          ? researchSources(
+              [data.page || { id: 'current', title: tab.title || url, url, text: pageText }],
+              data.highlights,
+              { includePageText: true },
+            ).sources
+          : [];
       const res = await localAI(
-        kind,
-        pageText,
+        kind === 'chat' ? 'research' : kind,
+        kind === 'chat' ? researchPrompt('ask', currentSources, question) : pageText,
         question,
         (s) => {
           // Show progress only when output hasn't started streaming yet.
@@ -187,9 +214,23 @@ async function render() {
       if (signal.aborted) return;
       // Finalise (non-streaming path sets result here; streaming already set it).
       currentAIResult = (res || '').trim();
-      aiOutputContent.innerHTML = renderMarkdown(currentAIResult);
+      if (kind === 'chat')
+        renderCitedAnswer(aiOutputContent, currentAIResult, currentSources, (source) => {
+          if (source.highlight) send('focus', source.highlight.id).catch((e) => toast(e.message));
+          else if (data.page)
+            extension.tabs
+              .create({
+                url:
+                  extension.runtime.getURL('reader.html') +
+                  '?' +
+                  new URLSearchParams({ id: data.page.id, query: source.text.slice(0, 80) }),
+              })
+              .catch((e) => toast(e.message));
+          else send('reader').catch((e) => toast(e.message));
+        });
+      else aiOutputContent.innerHTML = renderMarkdown(currentAIResult);
       aiOutput.hidden = false;
-      aiStatus.textContent = '';
+      aiStatus.textContent = kind === 'chat' ? citationNotice(currentAIResult, currentSources) : '';
       aiCopyBtn.disabled = !currentAIResult;
       aiSaveBtn.disabled = !currentAIResult;
     } catch (err) {
@@ -197,8 +238,10 @@ async function render() {
         aiStatus.textContent = err.message;
       }
     } finally {
-      if (!signal.aborted) {
-        panelAIController = null;
+      if (panelAIController === controller) panelAIController = null;
+      if (version === renderVersion) {
+        showAIReadiness(root.querySelector('#ai-readiness'));
+        aiStop.hidden = true;
         aiSummaryBtn.disabled = false;
         aiAskBtn.disabled = false;
       }
@@ -228,7 +271,7 @@ async function render() {
       const p = data.page || (await api('save-page', { url, title: tab.title || url }));
       await api('append-note', {
         pageId: p.id,
-        text: `### ${currentAITitle}\n\n${currentAIResult}`,
+        text: `### ${currentAITitle}\n\n${currentSources.length ? attributedAnswer(currentAIResult, currentSources) : currentAIResult}`,
       });
       toast('Saved to page note');
       await render();

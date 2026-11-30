@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.18
+
+### Added
+
+- Ask questions with source references that open the original highlight or saved passage. Saved Q&A notes keep the question, answer, quoted evidence and source links.
+- Compare 2-8 highlights for agreements, contradictions and common themes.
+- Draft research briefs from selected pages or a filtered collection, including its child collections.
+- See local AI model readiness and stop a response while it is being generated.
+- Open an existing annotation or save a separate occurrence when a selected passage is already highlighted.
+- Revisit older highlights in a review queue, create flashcards, mark passages reviewed, and archive or restore queue entries without deleting highlights.
+
+### Fixed
+
+- Clear an old answer when its question or selected passages change, and prevent input changes during generation or saving.
+- Keep a successful research-note or flashcard save successful when refreshing the library fails. Retried research-note saves reuse the same note instead of creating duplicates.
+- Flag source references that were not supplied to the model and keep them out of clickable citations.
+- Validate AI flashcards as a complete batch and save them in one transaction, preventing malformed output from leaving partially saved cards.
+- Refresh model readiness after generation and make review queues longer than 20 highlights fully accessible through pagination.
+- Add accessible dialog names and align package metadata with the release version.
+
 ## 0.9.17
 
 - Fix streamed AI responses losing earlier words by accumulating the native API's incremental chunks in the annotation card, side panel, and library Explain dialog.

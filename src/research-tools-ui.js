@@ -1,3 +1,4 @@
+import { showAIReadiness } from './ai-readiness-ui.js';
 import { api } from './api.js';
 import { localAI, hasLocalAI } from './ai.js';
 import { explanationSource, keyPoints } from './key-points.js';
@@ -17,7 +18,7 @@ export function openResearchTool(kind, page, highlight, refresh) {
     title,
     submit: 'Save to note',
     body: `${highlight ? `<blockquote>${esc(highlight.text)}</blockquote>` : `<p><strong>${esc(page.title)}</strong></p>`}
-      ${explain ? '<p class="muted">Uses a compatible on-device model. Review the explanation before saving.</p><button type="button" data-generate-explanation>Generate explanation</button><p role="status" data-explanation-status></p><div class="research-answer" data-explanation-result></div>' : `<p class="muted">Selected excerpts from the original text.${source.trim().length > 24000 ? ' Uses the first 24,000 characters.' : ''}</p><ul>${points.map((point) => `<li>${esc(point)}</li>`).join('')}</ul>`}`,
+      ${explain ? '<p class="muted">Uses a compatible on-device model. Review the explanation before saving.</p><button type="button" data-generate-explanation>Generate explanation</button><button type="button" data-stop-explanation hidden>Stop generation</button><p class="muted small" data-ai-readiness role="status"></p><p role="status" data-explanation-status></p><div class="research-answer" data-explanation-result></div>' : `<p class="muted">Selected excerpts from the original text.${source.trim().length > 24000 ? ' Uses the first 24,000 characters.' : ''}</p><ul>${points.map((point) => `<li>${esc(point)}</li>`).join('')}</ul>`}`,
     onSubmit: async () => {
       if (generating || !result) return false;
       await api('append-note', {
@@ -31,7 +32,14 @@ export function openResearchTool(kind, page, highlight, refresh) {
   });
   let result = points.map((point) => '- ' + point).join('\n');
   if (!explain) return;
-  const controller = new AbortController();
+  let controller = new AbortController();
+  showAIReadiness(modal.querySelector('[data-ai-readiness]'));
+  const stop = modal.querySelector('[data-stop-explanation]');
+  stop.onclick = () => {
+    controller.abort();
+    stop.disabled = true;
+    status.textContent = 'Generation stopped. You can try again.';
+  };
   modal.addEventListener('close', () => controller.abort(), { once: true });
   const save = modal.querySelector('[type=submit]');
   const generate = modal.querySelector('[data-generate-explanation]');
@@ -44,7 +52,10 @@ export function openResearchTool(kind, page, highlight, refresh) {
     return;
   }
   generate.onclick = async () => {
-    if (generating || controller.signal.aborted) return;
+    if (generating || !modal.open) return;
+    controller = new AbortController();
+    stop.hidden = false;
+    stop.disabled = false;
     generating = true;
     generate.disabled = true;
     save.disabled = true;
@@ -85,7 +96,11 @@ export function openResearchTool(kind, page, highlight, refresh) {
       if (!controller.signal.aborted) status.textContent = error.message;
     } finally {
       generating = false;
-      if (!controller.signal.aborted) generate.disabled = false;
+      stop.hidden = true;
+      if (modal.open) {
+        generate.disabled = false;
+        showAIReadiness(modal.querySelector('[data-ai-readiness]'));
+      }
     }
   };
 }

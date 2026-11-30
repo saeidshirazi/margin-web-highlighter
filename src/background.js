@@ -27,6 +27,7 @@ const mutations = new Set([
   'delete-page',
   'settings',
   'add-card',
+  'add-draft-cards',
   'grade-card',
   'delete-card',
   'import',
@@ -127,6 +128,8 @@ async function handle(type, p, sender) {
       await extension.storage.local.set({ deviceRevision: crypto.randomUUID() });
       return result;
     }
+    case 'add-draft-cards':
+      return db.addDraftCards(p);
     case 'append-note':
       return db.appendNote(p);
     case 'open-translation': {

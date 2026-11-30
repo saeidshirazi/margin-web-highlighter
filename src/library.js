@@ -1,3 +1,7 @@
+import { parseDraftCards } from './research-assistant.js';
+import { openResearchAssistant } from './research-assistant-ui.js';
+import { showAIReadiness } from './ai-readiness-ui.js';
+import { openHighlightReview } from './highlight-review-ui.js';
 import { extension, browserTarget } from './platform.js';
 import { renderMarkdown as markdown } from './markup.js';
 import { api } from './api.js';
@@ -42,6 +46,7 @@ import { addReleaseSettings, showReleaseNotice } from './release-update-ui.js';
 import { releaseUpdateKey } from './release-updates.js';
 import { addExperience, addExperienceSettings, revealGuide } from './experience-ui.js';
 let releaseDetailAudio = () => {};
+let drawerAIController;
 let organizationUndo, organizationMessage;
 const app = document.querySelector('#app');
 let state,
@@ -73,6 +78,7 @@ function render() {
     ['highlights', 'Highlights', 'tag', state.highlights.length],
     ['bookmarks', 'Bookmarks', 'bookmark', state.pages.filter((p) => p.bookmarked).length],
     ['study', 'Flashcards', 'flash', state.cards.length],
+    ['review', 'Review highlights', 'book', ''],
   ]
     .map(
       ([v, t, i, n]) =>
@@ -132,11 +138,17 @@ function renderContent() {
   if (view === 'settings') return renderSettings(content);
   if (view === 'study') return renderStudy(content);
   if (view === 'highlights') return renderHighlights(content);
+  if (view === 'review') {
+    content.innerHTML =
+      '<h1>Review highlights</h1><p>Revisit passages you have not edited or reviewed for at least seven days.</p><button type="button" data-action="review-highlights">Start highlight review</button>';
+    bindActions(content);
+    return;
+  }
   const pages = searchPages(state.pages, state.highlights, {
     ...filters,
     bookmarked: view === 'bookmarks',
   });
-  content.innerHTML = `<div class="page-heading"><span class="eyebrow">Your personal reading space</span><h1>${esc(filters.collection || (filters.unfiled ? 'Unfiled sources' : view === 'bookmarks' ? 'Saved for later' : 'Keep what stays with you.'))}</h1><p class="heading-description">${filters.collection ? 'Includes sources in this collection and its subcollections.' : filters.unfiled ? 'Sources without collection labels. Your notes and highlights are kept.' : 'Your highlights, notes, and sources. Connected by curiosity. Kept on your device.'}</p><div class="library-metrics"><div><span>${icon('book', 19)}</span><strong>${state.pages.length}</strong><small>Saved documents</small></div><div><span>${icon('tag', 19)}</span><strong>${state.highlights.length}</strong><small>Highlights collected</small></div><div><span>${icon('folder', 19)}</span><strong>${collectionTree(state.pages).length}</strong><small>Collections</small></div><div><span>${icon('flash', 19)}</span><strong>${state.cards.filter((c) => c.dueAt <= Date.now()).length}</strong><small>Cards to review</small></div></div></div><section class="transfer-strip"><div><span class="eyebrow">From reading to doing</span><strong>Take your ideas to the next step.</strong></div><div class="row wrap">${action('export-notion', 'Notion', 'external')}${action('export-markdown', 'Markdown', 'file')}${action('export-agent', 'For AI agents', 'flash')}${action('import-markdown', 'Import .md', 'plus', 'ghost')}${action('voice-note', 'Voice note', 'mic')}</div></section>${libraryToolbar()}${selected.size ? `<div class="hint row" style="margin:0 0 20px"><strong>${selected.size} selected</strong>${action('move', 'Move to collection', 'folder')}${action('export', 'Export selected', 'arrow')}${action('delete-selected', 'Delete', 'trash', 'danger')}</div>` : ''}<div class="view-controls" aria-label="Library layout"><button data-layout="grid" aria-label="Grid view" aria-pressed="${state.settings.libraryLayout !== 'list'}">${icon('grid', 16)}</button><button data-layout="list" aria-label="List view" aria-pressed="${state.settings.libraryLayout === 'list'}">${icon('book', 16)}</button><span class="muted small">${pages.length} shown</span></div><div class="grid ${state.settings.libraryLayout === 'list' ? 'is-list' : ''}">${pages.map(card).join('')}</div>${pages.length ? '' : `<div class="empty"><div class="illustration">${icon('book', 34)}</div><h2>${state.pages.length ? 'No pages match these filters' : 'Your next great idea starts here.'}</h2><p>${state.pages.length ? 'Try another search, tag, or color. Your saved pages are still here.' : 'Select text on any website and choose a color. Your highlights, notes, and pages will be waiting right here.'}</p><div class="row">${action(state.pages.length ? 'clear' : 'guide', state.pages.length ? 'Clear filters' : 'How to highlight', 'book', 'primary')}${action('pdf', 'Open a PDF', 'file')}</div></div>`}<div class="hint">${icon('bookmark', 19)}<span><strong>A small habit, a growing library.</strong> Select a passage, choose a color, and make it yours. <span class="key">Alt S</span> highlights instantly.</span></div>`;
+  content.innerHTML = `<div class="page-heading"><span class="eyebrow">Your personal reading space</span><h1>${esc(filters.collection || (filters.unfiled ? 'Unfiled sources' : view === 'bookmarks' ? 'Saved for later' : 'Keep what stays with you.'))}</h1><p class="heading-description">${filters.collection ? 'Includes sources in this collection and its subcollections.' : filters.unfiled ? 'Sources without collection labels. Your notes and highlights are kept.' : 'Your highlights, notes, and sources. Connected by curiosity. Kept on your device.'}</p><div class="library-metrics"><div><span>${icon('book', 19)}</span><strong>${state.pages.length}</strong><small>Saved documents</small></div><div><span>${icon('tag', 19)}</span><strong>${state.highlights.length}</strong><small>Highlights collected</small></div><div><span>${icon('folder', 19)}</span><strong>${collectionTree(state.pages).length}</strong><small>Collections</small></div><div><span>${icon('flash', 19)}</span><strong>${state.cards.filter((c) => c.dueAt <= Date.now()).length}</strong><small>Cards to review</small></div></div></div><section class="transfer-strip"><div><span class="eyebrow">From reading to doing</span><strong>Take your ideas to the next step.</strong></div><div class="row wrap">${action('export-notion', 'Notion', 'external')}${action('export-markdown', 'Markdown', 'file')}${action('export-agent', 'For AI agents', 'flash')}${action('import-markdown', 'Import .md', 'plus', 'ghost')}${action('voice-note', 'Voice note', 'mic')}</div></section>${libraryToolbar()}<div class="row wrap" style="margin-bottom:16px">${action('research-brief', 'Draft research brief', 'file')}</div>${selected.size ? `<div class="hint row" style="margin:0 0 20px"><strong>${selected.size} selected</strong>${action('move', 'Move to collection', 'folder')}${action('export', 'Export selected', 'arrow')}${action('delete-selected', 'Delete', 'trash', 'danger')}</div>` : ''}<div class="view-controls" aria-label="Library layout"><button data-layout="grid" aria-label="Grid view" aria-pressed="${state.settings.libraryLayout !== 'list'}">${icon('grid', 16)}</button><button data-layout="list" aria-label="List view" aria-pressed="${state.settings.libraryLayout === 'list'}">${icon('book', 16)}</button><span class="muted small">${pages.length} shown</span></div><div class="grid ${state.settings.libraryLayout === 'list' ? 'is-list' : ''}">${pages.map(card).join('')}</div>${pages.length ? '' : `<div class="empty"><div class="illustration">${icon('book', 34)}</div><h2>${state.pages.length ? 'No pages match these filters' : 'Your next great idea starts here.'}</h2><p>${state.pages.length ? 'Try another search, tag, or color. Your saved pages are still here.' : 'Select text on any website and choose a color. Your highlights, notes, and pages will be waiting right here.'}</p><div class="row">${action(state.pages.length ? 'clear' : 'guide', state.pages.length ? 'Clear filters' : 'How to highlight', 'book', 'primary')}${action('pdf', 'Open a PDF', 'file')}</div></div>`}<div class="hint">${icon('bookmark', 19)}<span><strong>A small habit, a growing library.</strong> Select a passage, choose a color, and make it yours. <span class="key">Alt S</span> highlights instantly.</span></div>`;
   bindLibraryFilters(content);
   content.querySelectorAll('[data-page]').forEach((b) => {
     b.onclick = () => openDetail(b.dataset.page);
@@ -218,7 +230,7 @@ function renderHighlights(content) {
     .join(
       '',
     )}</select><label class="row"><input id="highlight-bookmarked" type="checkbox" ${filters.bookmarked ? 'checked' : ''}> Bookmarked sources</label>`;
-  content.innerHTML = `<div class="page-heading"><h1>Highlights</h1><p class="heading-description">Browse quotes and notes across your saved sources.</p></div>${libraryToolbar(extra)}<p class="muted small" role="status">${matches.length} ${matches.length === 1 ? 'highlight' : 'highlights'} shown</p>${
+  content.innerHTML = `<div class="page-heading"><h1>Highlights</h1><p class="heading-description">Browse quotes and notes across your saved sources.</p></div>${libraryToolbar(extra)}<div class="row wrap">${action('compare-highlights', 'Compare highlights')}${action('ask-highlights', 'Ask with sources')}</div><p class="muted small" role="status">${matches.length} ${matches.length === 1 ? 'highlight' : 'highlights'} shown</p>${
     matches.length
       ? matches
           .map(({ page, highlight }) => {
@@ -503,6 +515,7 @@ function openDetail(id) {
     document.querySelector('.drawer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function closeDetail() {
+  drawerAIController?.abort();
   releaseDetailAudio();
   detailId = null;
   document
@@ -526,6 +539,7 @@ function closeDetail() {
   );
 }
 function renderDetail() {
+  drawerAIController?.abort();
   releaseDetailAudio();
   detailScroll = document.querySelector('.drawer')?.scrollTop || detailScroll;
   document.querySelector('.drawer')?.remove();
@@ -538,7 +552,9 @@ function renderDetail() {
   const drawer = document.createElement('aside');
   drawer.className = 'drawer';
   drawer.setAttribute('aria-label', 'Page details');
-  drawer.innerHTML = `<div class="detail-resizer" role="separator" tabindex="0" aria-label="Resize source details" aria-orientation="vertical" aria-valuemin="360" aria-valuemax="720" aria-valuenow="${state.settings.detailWidth}"></div><div class="drawer-header row between"><span class="eyebrow">${esc(p.type)} · ${hs.length} highlight${hs.length === 1 ? '' : 's'}</span><div class="row"><button class="icon-btn" data-collapse aria-label="Collapse details" title="Hide highlights and show the full library">${icon('chevron')}</button><button class="icon-btn" data-close aria-label="Close details">${icon('close')}</button></div></div><div class="drawer-content"><span class="eyebrow">${esc(hostname(p.url))}</span><h1>${esc(p.title)}</h1>${safeUrl(p.url) ? `<a class="source-link" href="${esc(safeUrl(p.url))}" target="_blank" rel="noreferrer">${esc(p.url)} ${icon('external', 11)}</a>` : ''}<div class="detail-tools">${action('reader', p.type === 'pdf' ? 'PDF viewer' : 'Read offline', p.type === 'pdf' ? 'file' : 'book')}${action('edit-page', 'Edit page', 'tag')}${action('translate-page', 'Translate', 'languages')}${action('read-aloud', 'Read aloud', 'book')}${action('capture-source', 'Quick note / audio', 'mic')}${action('bookmark', p.bookmarked ? 'Bookmarked' : 'Bookmark', 'bookmark', p.bookmarked ? 'primary' : '')}${action('copy-notion', 'Copy for Notion', 'external')}${action('download-md', 'Download .md', 'file')}${action('export-page', 'More exports', 'arrow')}${action('delete-page', 'Delete', 'trash', 'danger')}</div>${p.collection ? `<span class="tag">${esc(p.collection)}</span>` : ''}<div class="tags">${p.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="section-label">Page note</div><div class="note-preview" data-page-note>${p.note ? markdown(p.note) : '<p class="muted">Add a thought about this page with “Edit page”.</p>'}</div><div class="section-label">Voice recordings</div><div data-saved-audio></div><div class="section-label">On-device AI</div><div class="row wrap small">${action('key-points', 'Key points')}${action('summary', 'Summarize')}${action('chat', 'Ask this page')}${action('ai-cards', 'Draft flashcards')}</div><p class="muted small" style="margin-top:8px">Runs locally when supported by your browser. Model setup may require a download.</p>${p.summary ? `<div class="note-preview">${markdown(p.summary)}</div>` : ''}<div id="ai-status" class="muted small" role="status"></div><div class="row between section-label"><span>Highlights & notes</span>${action('add-note', 'Add note', 'plus', 'ghost')}</div>${hs.length ? hs.map((h) => `<article class="annotation" data-annotation="${esc(h.id)}" style="--highlight:${h.color}"><blockquote>${esc(h.text)}</blockquote><div class="note-preview">${markdown(h.note)}</div>${h.originalText ? `<details class="repair-history"><summary>Original quote before repair</summary><blockquote>${esc(h.originalText)}</blockquote><p class="muted small">The last 10 replaced locations are retained in full backups.</p></details>` : ''}<div class="tags">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="annotation-actions"><button data-jump="${esc(h.id)}">Find</button>${highlightDiscoveryButtons(h)}${p.type !== 'pdf' ? `<button data-repair-highlight="${esc(h.id)}">Repair location</button>` : ''}<button data-highlight-points="${esc(h.id)}">Key points</button><button data-explain-highlight="${esc(h.id)}">Explain</button><button data-translate-highlight="${esc(h.id)}">Translate</button><button data-card="${esc(h.id)}">${icon('flash', 12)} Study</button><button data-edit="${esc(h.id)}">Edit</button><button data-delete="${esc(h.id)}" aria-label="Delete highlight" class="danger">${icon('trash', 13)}</button></div></article>`).join('') : '<p class="muted small">No highlights yet. Open this page and select a passage.</p>'}</div>`;
+  drawer.innerHTML = `<div class="detail-resizer" role="separator" tabindex="0" aria-label="Resize source details" aria-orientation="vertical" aria-valuemin="360" aria-valuemax="720" aria-valuenow="${state.settings.detailWidth}"></div><div class="drawer-header row between"><span class="eyebrow">${esc(p.type)} · ${hs.length} highlight${hs.length === 1 ? '' : 's'}</span><div class="row"><button class="icon-btn" data-collapse aria-label="Collapse details" title="Hide highlights and show the full library">${icon('chevron')}</button><button class="icon-btn" data-close aria-label="Close details">${icon('close')}</button></div></div><div class="drawer-content"><span class="eyebrow">${esc(hostname(p.url))}</span><h1>${esc(p.title)}</h1>${safeUrl(p.url) ? `<a class="source-link" href="${esc(safeUrl(p.url))}" target="_blank" rel="noreferrer">${esc(p.url)} ${icon('external', 11)}</a>` : ''}<div class="detail-tools">${action('reader', p.type === 'pdf' ? 'PDF viewer' : 'Read offline', p.type === 'pdf' ? 'file' : 'book')}${action('edit-page', 'Edit page', 'tag')}${action('translate-page', 'Translate', 'languages')}${action('read-aloud', 'Read aloud', 'book')}${action('capture-source', 'Quick note / audio', 'mic')}${action('bookmark', p.bookmarked ? 'Bookmarked' : 'Bookmark', 'bookmark', p.bookmarked ? 'primary' : '')}${action('copy-notion', 'Copy for Notion', 'external')}${action('download-md', 'Download .md', 'file')}${action('export-page', 'More exports', 'arrow')}${action('delete-page', 'Delete', 'trash', 'danger')}</div>${p.collection ? `<span class="tag">${esc(p.collection)}</span>` : ''}<div class="tags">${p.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="section-label">Page note</div><div class="note-preview" data-page-note>${p.note ? markdown(p.note) : '<p class="muted">Add a thought about this page with “Edit page”.</p>'}</div><div class="section-label">Voice recordings</div><div data-saved-audio></div><div class="section-label">On-device AI</div><div class="row wrap small">${action('key-points', 'Key points')}${action('summary', 'Summarize')}${action('chat', 'Ask this page')}${action('ai-cards', 'Draft flashcards')}</div><p class="muted small" style="margin-top:8px">Runs locally when supported by your browser. Model setup may require a download.</p>${p.summary ? `<div class="note-preview">${markdown(p.summary)}</div>` : ''}<p class="muted small" data-drawer-ai-readiness role="status"></p><button type="button" data-drawer-ai-stop hidden>Stop generation</button><div id="ai-status" class="muted small" role="status"></div><div class="row between section-label"><span>Highlights & notes</span>${action('add-note', 'Add note', 'plus', 'ghost')}</div>${hs.length ? hs.map((h) => `<article class="annotation" data-annotation="${esc(h.id)}" style="--highlight:${h.color}"><blockquote>${esc(h.text)}</blockquote><div class="note-preview">${markdown(h.note)}</div>${h.originalText ? `<details class="repair-history"><summary>Original quote before repair</summary><blockquote>${esc(h.originalText)}</blockquote><p class="muted small">The last 10 replaced locations are retained in full backups.</p></details>` : ''}<div class="tags">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="annotation-actions"><button data-jump="${esc(h.id)}">Find</button>${highlightDiscoveryButtons(h)}${p.type !== 'pdf' ? `<button data-repair-highlight="${esc(h.id)}">Repair location</button>` : ''}<button data-highlight-points="${esc(h.id)}">Key points</button><button data-explain-highlight="${esc(h.id)}">Explain</button><button data-translate-highlight="${esc(h.id)}">Translate</button><button data-card="${esc(h.id)}">${icon('flash', 12)} Study</button><button data-edit="${esc(h.id)}">Edit</button><button data-delete="${esc(h.id)}" aria-label="Delete highlight" class="danger">${icon('trash', 13)}</button></div></article>`).join('') : '<p class="muted small">No highlights yet. Open this page and select a passage.</p>'}</div>`;
+  showAIReadiness(drawer.querySelector('[data-drawer-ai-readiness]'));
+
   const workspace = document.querySelector('.workspace');
   workspace.append(drawer);
   bindHighlightDiscovery(
@@ -811,8 +827,19 @@ function guide() {
   });
 }
 async function runAI(kind, p, question = '') {
-  const status = document.querySelector('#ai-status');
   if (!p.text) throw new Error('Save this page for offline reading first using the Margin popup.');
+  const controller = new AbortController();
+  drawerAIController?.abort();
+  drawerAIController = controller;
+  const status = document.querySelector('#ai-status');
+  const stop = document.querySelector('[data-drawer-ai-stop]');
+  if (stop) {
+    stop.hidden = false;
+    stop.onclick = () => {
+      controller.abort();
+      status.textContent = 'Generation stopped.';
+    };
+  }
   const buttons = [
     ...document.querySelectorAll(
       '.drawer [data-action="summary"],.drawer [data-action="ai-cards"],.drawer [data-action="chat"]',
@@ -821,18 +848,24 @@ async function runAI(kind, p, question = '') {
   buttons.forEach((b) => (b.disabled = true));
   try {
     if (status) status.textContent = 'Working locally…';
-    const result = await localAI(kind, p.text, question, (s) => {
-      if (status) status.textContent = s;
-    });
+    const result = await localAI(
+      kind,
+      p.text,
+      question,
+      (s) => {
+        if (status && !controller.signal.aborted) status.textContent = s;
+      },
+      controller.signal,
+    );
+    controller.signal.throwIfAborted();
     if (kind === 'summary') {
       await api('save-page', { url: p.url, summary: result });
       await refresh();
     } else if (kind === 'cards') {
-      const parsed = JSON.parse(result.replace(/^```(?:json)?\s*|\s*```$/g, ''));
-      if (!Array.isArray(parsed))
-        throw new Error('The local model did not return valid flashcards. Try again.');
-      for (const c of parsed.slice(0, 5))
-        await api('add-card', { pageId: p.id, question: c.question, answer: c.answer });
+      const cards = parseDraftCards(result);
+      controller.signal.throwIfAborted();
+      if (stop) stop.hidden = true;
+      await api('add-draft-cards', { pageId: p.id, cards });
       await refresh();
       toast('Draft cards saved. Review their accuracy before studying.');
     } else {
@@ -844,9 +877,14 @@ async function runAI(kind, p, question = '') {
       });
     }
     if (status) status.textContent = '';
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
   } finally {
+    if (drawerAIController === controller) drawerAIController = undefined;
+    if (stop) stop.hidden = true;
     buttons.forEach((b) => (b.disabled = false));
-    if (status?.isConnected) status.textContent = '';
+    if (status?.isConnected)
+      status.textContent = controller.signal.aborted ? 'Generation stopped.' : '';
   }
 }
 function bindActions(root, page) {
@@ -1013,15 +1051,46 @@ async function handleAction(name, p) {
   if (name === 'key-points') openResearchTool('points', p, null, refresh);
   if (name === 'summary') await runAI('summary', p);
   if (name === 'ai-cards') await runAI('cards', p);
-  if (name === 'chat')
-    dialog({
-      title: 'Ask your page',
-      body: field('Your question', 'question'),
-      submit: 'Ask locally',
-      onSubmit: async (f) => {
-        await runAI('chat', p, f.get('question'));
-      },
+  const openSource = (source) => {
+    if (source.highlight)
+      return openLibraryMatch(source.page, { kind: 'highlight', highlightId: source.highlight.id });
+    if ((source.page.note || '').includes(source.text))
+      return openLibraryMatch(source.page, { kind: 'page-note' });
+    return extension.tabs.create({
+      url: viewerUrl(source.page, { query: source.text.slice(0, 80) }),
     });
+  };
+  if (name === 'chat')
+    openResearchAssistant({
+      pages: [p],
+      highlights: counts(p),
+      openSource,
+      refresh,
+      includePageText: true,
+    });
+  if (name === 'compare-highlights' || name === 'ask-highlights') {
+    const matches = searchHighlights(state.pages, state.highlights, filters);
+    openResearchAssistant({
+      mode: name === 'compare-highlights' ? 'compare' : 'ask',
+      pages: [...new Map(matches.map(({ page }) => [page.id, page])).values()],
+      highlights: matches.map(({ highlight }) => highlight),
+      openSource,
+      refresh,
+    });
+  }
+  if (name === 'research-brief') {
+    const pages = exportSelection();
+    const ids = new Set(pages.map((page) => page.id));
+    openResearchAssistant({
+      mode: 'brief',
+      pages,
+      highlights: state.highlights.filter((h) => ids.has(h.pageId)),
+      collection: filters.collection || '',
+      openSource,
+      refresh,
+    });
+  }
+  if (name === 'review-highlights') await openHighlightReview(state, openSource, refresh);
 }
 function pdfDialog() {
   dialog({
@@ -1085,6 +1154,7 @@ if (hash === '#settings') view = 'settings';
 else if (hash === '#highlights') view = 'highlights';
 else if (hash === '#bookmarks') view = 'bookmarks';
 else if (hash === '#study') view = 'study';
+else if (hash === '#review') view = 'review';
 else if (hash === '#unfiled') filters = { unfiled: true };
 else {
   try {

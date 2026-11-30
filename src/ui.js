@@ -50,10 +50,13 @@ export function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('show'), 4500);
 }
+let dialogSequence = 0;
 export function dialog({ title, body, submit = 'Save', onSubmit, recordingTarget }) {
   const el = document.createElement('dialog');
   el.className = 'modal';
-  el.innerHTML = `<form><div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div><div class="modal-body">${body}</div><div class="modal-foot"><button type="button" data-close>Cancel</button><button class="primary" type="submit">${esc(submit)}</button></div></form>`;
+  const titleId = 'margin-dialog-title-' + ++dialogSequence;
+  el.setAttribute('aria-labelledby', titleId);
+  el.innerHTML = `<form><div class="modal-head"><h2 id="${titleId}">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div><div class="modal-body">${body}</div><div class="modal-foot"><button type="button" data-close>Cancel</button><button class="primary" type="submit">${esc(submit)}</button></div></form>`;
   document.body.append(el);
   el.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => el.close()));
   el.onclose = () => el.remove();

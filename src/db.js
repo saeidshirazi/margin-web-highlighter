@@ -1,3 +1,4 @@
+import { validateDraftCards } from './research-assistant.js';
 import {
   DEFAULT_SETTINGS,
   canonicalUrl,
@@ -909,5 +910,48 @@ export async function appendNote({ pageId, text, highlightId = '' }) {
     if (!highlightId && page.type === 'note') target.text = target.note;
     await request(s[highlightId ? 'highlights' : 'pages'].put(target));
     return target;
+  });
+}
+
+const HIGHLIGHT_REVIEW_KEY = 'device-highlight-review';
+export async function highlightReviewHistory() {
+  return (await get('settings', HIGHLIGHT_REVIEW_KEY))?.value || {};
+}
+export async function reviewHighlight(id, action) {
+  if (!['review', 'archive', 'restore'].includes(action)) throw new Error('Invalid review action');
+  return transaction(['settings', 'highlights'], 'readwrite', async (s) => {
+    if (!(await request(s.highlights.get(id)))) throw new Error('Highlight no longer exists');
+    const history = (await request(s.settings.get(HIGHLIGHT_REVIEW_KEY)))?.value || {};
+    const next = {
+      ...history,
+      [id]: {
+        ...history[id],
+        ...(action === 'review' ? { reviewedAt: Date.now() } : { archived: action === 'archive' }),
+      },
+    };
+    const ids = new Set(await request(s.highlights.getAllKeys()));
+    const value = Object.fromEntries(Object.entries(next).filter(([key]) => ids.has(key)));
+    await request(s.settings.put({ id: HIGHLIGHT_REVIEW_KEY, value }));
+    return value;
+  });
+}
+
+export async function addDraftCards({ pageId, cards }) {
+  const validated = validateDraftCards(cards);
+  return transaction(['pages', 'cards'], 'readwrite', async (s) => {
+    if (!(await request(s.pages.get(pageId)))) throw new Error('Page no longer exists');
+    const now = Date.now();
+    const records = validated.map((card) => ({
+      ...card,
+      id: uid(),
+      pageId,
+      highlightId: '',
+      dueAt: now,
+      createdAt: now,
+      interval: 0,
+      repetitions: 0,
+    }));
+    for (const card of records) await request(s.cards.put(card));
+    return records;
   });
 }

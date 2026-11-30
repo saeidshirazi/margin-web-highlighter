@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { localAI, createAISession } from '../src/ai.js';
+import { localAI, createAISession, aiReadiness } from '../src/ai.js';
 
 for (const kind of ['explain', 'summary']) {
   const method = kind === 'summary' ? 'summarizeStreaming' : 'promptStreaming';
@@ -207,3 +207,26 @@ test('availability failures preserve the original error without retrying', async
   );
   assert.equal(probes, 1);
 });
+
+for (const [native, expected] of [
+  ['available', 'ready'],
+  ['readily', 'ready'],
+  ['downloadable', 'download required'],
+  ['after-download', 'download required'],
+  ['downloading', 'downloading'],
+  ['unavailable', 'unavailable'],
+]) {
+  test(`AI readiness reports ${native} without starting a download`, async () => {
+    assert.equal(
+      await aiReadiness('text', {
+        LanguageModel: {
+          availability: async () => native,
+          create() {
+            assert.fail('Readiness must not create a session');
+          },
+        },
+      }),
+      expected,
+    );
+  });
+}

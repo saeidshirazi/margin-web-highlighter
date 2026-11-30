@@ -43,10 +43,10 @@ try {
         globalThis.sessions.push(record);
         const stream = async function* (_text, { signal } = {}) {
           globalThis.lastSignal = signal;
-          yield summary ? 'Summary' : 'Hello';
+          yield summary ? 'Summary' : globalThis.citeAnswer ? 'Answer' : 'Hello';
           if (globalThis.hold) await globalThis.hold;
           if (globalThis.mode === 'error') throw new Error('Inference failed');
-          yield summary ? ' complete.' : ' world.';
+          yield summary ? ' complete.' : globalThis.citeAnswer ? ' [S1].' : ' world.';
         };
         return {
           promptStreaming: stream,
@@ -62,6 +62,7 @@ try {
     globalThis.Summarizer = make(true);
     globalThis.chrome = {
       runtime: {
+        getURL: (file) => 'chrome-extension://fixture/' + file,
         sendMessage: async ({ type, payload }) => {
           if (type === 'append-note') globalThis.saved.push(payload);
           return {
@@ -78,6 +79,9 @@ try {
         },
       },
       tabs: {
+        create: async (options) => {
+          globalThis.openedTab = options;
+        },
         query: async () => [{ id: 1, url: 'https://example.test', title: 'Source' }],
         sendMessage: async () => ({ data: { url: 'https://example.test' } }),
         onActivated: { addListener() {} },
@@ -161,6 +165,20 @@ try {
   });
   await editor.locator('[data-ai="explain"]').click();
   await expect(editor.locator('[data-ai-result-text]')).toHaveText('Hello');
+  await editor.getByRole('button', { name: 'Stop generation', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.lastSignal.aborted)).toBe(true);
+  await page.evaluate(() => {
+    globalThis.release();
+    globalThis.hold = null;
+  });
+  await expect(editor.locator('[data-ai="explain"]')).toBeEnabled();
+  await page.evaluate(() => {
+    globalThis.hold = new Promise((r) => {
+      globalThis.release = r;
+    });
+  });
+  await editor.locator('[data-ai="explain"]').click();
+  await expect(editor.locator('[data-ai-result-text]')).toHaveText('Hello');
   await editor.getByRole('button', { name: 'Close annotation' }).click();
   await expect.poll(() => page.evaluate(() => globalThis.lastSignal.aborted)).toBe(true);
   await page.evaluate(() => {
@@ -187,6 +205,22 @@ try {
   await page.getByRole('button', { name: 'Generate explanation' }).click();
   await expect(page.locator('[data-explanation-result]')).toHaveText('Hello');
   await expect(page.getByRole('button', { name: 'Save to note' })).toBeDisabled();
+  await expect(page.locator('[data-ai-readiness]')).toContainText('Text: ready');
+  await page.getByRole('button', { name: 'Stop generation', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.lastSignal.aborted)).toBe(true);
+  await page.evaluate(() => {
+    globalThis.release();
+    globalThis.hold = null;
+  });
+  await expect(page.getByRole('button', { name: 'Generate explanation' })).toBeEnabled();
+  await page.evaluate(() => {
+    globalThis.hold = new Promise((r) => {
+      globalThis.release = r;
+    });
+  });
+  await page.getByRole('button', { name: 'Generate explanation' }).click();
+  await expect(page.locator('[data-explanation-result]')).toHaveText('Hello');
+
   await page.evaluate(() => {
     globalThis.release();
     globalThis.hold = null;
@@ -245,18 +279,34 @@ try {
   await page.locator('#ai-page-summary').click();
   await expect(page.locator('#ai-output-content')).toHaveText('Summary');
   await expect(page.locator('#ai-save-output')).toBeDisabled();
+  await page.locator('#ai-stop').click();
+  await expect.poll(() => page.evaluate(() => globalThis.lastSignal.aborted)).toBe(true);
+  await page.evaluate(() => {
+    globalThis.release();
+    globalThis.hold = null;
+  });
+  await expect(page.locator('#ai-page-summary')).toBeEnabled();
+  await page.locator('#ai-page-summary').click();
+
   await page.evaluate(() => {
     globalThis.release();
     globalThis.hold = null;
   });
   await expect(page.locator('#ai-output-content')).toHaveText('Summary complete.');
+  await page.evaluate(() => {
+    globalThis.citeAnswer = true;
+  });
   await page.locator('#ai-page-query').fill('What does it say?');
   await page.locator('#ai-page-ask').click();
-  await expect(page.locator('#ai-output-content')).toHaveText('Hello world.');
+  await expect(page.locator('#ai-output-content')).toContainText('Answer');
+  await page.getByRole('button', { name: 'Open source S1:', exact: false }).click();
+  await expect
+    .poll(() => page.evaluate(() => globalThis.openedTab?.url))
+    .toContain('reader.html?id=page');
   await page.locator('#ai-save-output').click();
   await expect
     .poll(() => page.evaluate(() => globalThis.saved.at(-1).text))
-    .toContain('Hello world.');
+    .toContain('Source quote.');
   assert.deepEqual(errors, []);
   console.log('PASS: panel streaming summary, Q&A and save to note; no browser errors');
 } finally {

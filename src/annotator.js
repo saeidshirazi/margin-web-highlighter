@@ -1,3 +1,5 @@
+import { duplicateHighlight } from './research-assistant.js';
+import { showAIReadiness } from './ai-readiness-ui.js';
 import { captureAnchor, paintHighlights, locateAnchor } from './anchor.js';
 import { escapeHtml as esc } from './core.js';
 import { api } from './api.js';
@@ -187,8 +189,30 @@ export function createAnnotator({
     });
     return data;
   }
-  async function highlight(c = data.settings.color, edit = false) {
+  async function highlight(c = data.settings.color, edit = false, allowDuplicate = false) {
     if (!pending) return;
+    const duplicate =
+      !allowDuplicate && duplicateHighlight(data.highlights, pending.text, pending.anchor);
+    if (duplicate) {
+      close();
+      box = doc.createElement('div');
+      box.className = 'box editor';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-label', 'Passage already saved');
+      box.innerHTML = `<strong>Passage already saved</strong><p>This quote is already in this source. Open its note to extend it, or save this occurrence separately.</p><blockquote>${esc(duplicate.text.slice(0, 300))}</blockquote><div class="row"><button data-open-existing>Open existing note</button><button data-save-separate>Save separately</button><button data-cancel-duplicate>Cancel</button></div>`;
+      box.querySelector('[data-open-existing]').onclick = () => {
+        pending = null;
+        editor(duplicate, win.innerWidth / 2 - 160, 100);
+      };
+      box.querySelector('[data-save-separate]').onclick = () => highlight(c, edit, true);
+      box.querySelector('[data-cancel-duplicate]').onclick = () => {
+        pending = null;
+        close();
+      };
+      layer.append(box);
+      position(box, win.innerWidth / 2 - 160, 100);
+      return;
+    }
     try {
       const item = await create({ ...pending, color: c });
       pending = null;
@@ -277,7 +301,7 @@ export function createAnnotator({
     box.className = 'box editor';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Edit highlight');
-    box.innerHTML = `<div class="row"><strong style="flex:1">Your annotation</strong><button data-close aria-label="Close annotation">×</button></div><div class="quote">${esc(item.text)}</div><div class="row" data-palette></div><label>Note <span class="muted">· Markdown supported</span><textarea data-note placeholder="What makes this worth keeping?">${esc(item.note)}</textarea></label><div class="row tools"><button data-format="**">Bold</button><button data-format="*">Italic</button><button data-format="\n- ">List</button><button data-format="&#96;">Code</button><button type="button" data-dictate class="dictate-btn" title="Voice to text" aria-label="Voice to text">${icon('mic', 13)}</button></div><div class="ai-assist-box"><div class="ai-assist-header" data-ai-toggle role="button" tabindex="0" aria-expanded="false" aria-controls="ai-assist-body">${icon('spark', 13)}<strong style="flex:1;margin-left:5px">AI Assistant</strong><span class="muted" style="font-size:10px">on-device · private</span></div><div id="ai-assist-body" hidden><div class="ai-assist-actions"><button type="button" data-ai="explain" class="ai-action-btn">${icon('spark', 11)} Explain</button><button type="button" data-ai="summary" class="ai-action-btn">${icon('spark', 11)} Summarize</button></div><p class="ai-status" data-ai-status role="status"></p><div data-ai-result hidden><div class="ai-result-box" data-ai-result-text></div><div class="ai-result-actions"><button type="button" data-ai-add-to-note>Add to note</button><button type="button" data-ai-copy>Copy</button></div></div></div></div><div class="row between" style="margin-top:10px"><label style="margin:0">Tags <span class="muted">· separated by commas</span></label><button type="button" data-ai="tags" class="ai-action-btn" style="font-size:11px;padding:3px 8px" title="Suggest tags with on-device AI" aria-label="Suggest tags">${icon('spark', 11)} Auto-tags</button></div><input data-tags type="text" value="${esc(item.tags.join(', '))}" placeholder="research, idea"><div class="row" style="margin-top:12px"><button data-save>Save note</button><button data-library>Library</button><button data-delete class="danger">Delete</button></div>`;
+    box.innerHTML = `<div class="row"><strong style="flex:1">Your annotation</strong><button data-close aria-label="Close annotation">×</button></div><div class="quote">${esc(item.text)}</div><div class="row" data-palette></div><label>Note <span class="muted">· Markdown supported</span><textarea data-note placeholder="What makes this worth keeping?">${esc(item.note)}</textarea></label><div class="row tools"><button data-format="**">Bold</button><button data-format="*">Italic</button><button data-format="\n- ">List</button><button data-format="&#96;">Code</button><button type="button" data-dictate class="dictate-btn" title="Voice to text" aria-label="Voice to text">${icon('mic', 13)}</button></div><div class="ai-assist-box"><div class="ai-assist-header" data-ai-toggle role="button" tabindex="0" aria-expanded="false" aria-controls="ai-assist-body">${icon('spark', 13)}<strong style="flex:1;margin-left:5px">AI Assistant</strong><span class="muted" style="font-size:10px">on-device · private</span></div><div id="ai-assist-body" hidden><div class="ai-assist-actions"><button type="button" data-ai="explain" class="ai-action-btn">${icon('spark', 11)} Explain</button><button type="button" data-ai="summary" class="ai-action-btn">${icon('spark', 11)} Summarize</button></div><p class="muted" data-ai-readiness role="status"></p><button type="button" data-ai-stop hidden>Stop generation</button><p class="ai-status" data-ai-status role="status"></p><div data-ai-result hidden><div class="ai-result-box" data-ai-result-text></div><div class="ai-result-actions"><button type="button" data-ai-add-to-note>Add to note</button><button type="button" data-ai-copy>Copy</button></div></div></div></div><div class="row between" style="margin-top:10px"><label style="margin:0">Tags <span class="muted">· separated by commas</span></label><button type="button" data-ai="tags" class="ai-action-btn" style="font-size:11px;padding:3px 8px" title="Suggest tags with on-device AI" aria-label="Suggest tags">${icon('spark', 11)} Auto-tags</button></div><input data-tags type="text" value="${esc(item.tags.join(', '))}" placeholder="research, idea"><div class="row" style="margin-top:12px"><button data-save>Save note</button><button data-library>Library</button><button data-delete class="danger">Delete</button></div>`;
     let chosen = item.color;
     palette(box.querySelector('[data-palette]'), chosen, async (c) => {
       chosen = c;
@@ -469,6 +493,14 @@ export function createAnnotator({
     });
 
     const aiStatus = box.querySelector('[data-ai-status]');
+    const aiReadinessStatus = box.querySelector('[data-ai-readiness]');
+    showAIReadiness(aiReadinessStatus, win);
+    const aiStop = box.querySelector('[data-ai-stop]');
+    aiStop.onclick = () => {
+      aiController?.abort();
+      aiStatus.textContent = 'Generation stopped. You can try again.';
+      aiStop.disabled = true;
+    };
     const aiButtons = box.querySelectorAll('[data-ai]');
     const aiResultBox = box.querySelector('[data-ai-result]');
     const aiResultText = box.querySelector('[data-ai-result-text]');
@@ -494,6 +526,8 @@ export function createAnnotator({
       if (aiController || aiLifetime.signal.aborted) return;
       aiController = new win.AbortController();
       const signal = aiController.signal;
+      aiStop.hidden = false;
+      aiStop.disabled = false;
       aiButtons.forEach((b) => (b.disabled = true));
       if (aiStatus)
         aiStatus.textContent = kind === 'tags' ? 'Generating tags…' : 'Working locally…';
@@ -579,6 +613,8 @@ export function createAnnotator({
         }
       } finally {
         preWarmedSession?.destroy?.();
+        aiStop.hidden = true;
+        if (!aiLifetime.signal.aborted) showAIReadiness(aiReadinessStatus, win);
         if (aiController?.signal === signal) aiController = undefined;
         if (!aiLifetime.signal.aborted) {
           aiButtons.forEach((b) => (b.disabled = false));
