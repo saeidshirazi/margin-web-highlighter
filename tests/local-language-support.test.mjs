@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { localTranslate } from '../src/translation.js';
 import { speechAvailability } from '../src/speech.js';
 import { localLanguage, localTranslationSupport } from '../src/local-language-support.js';
-import { localAI, hasLocalAI } from '../src/ai.js';
+import { localAI, hasLocalAI, createAISession } from '../src/ai.js';
 
 test('unsupported languages are rejected before any native model probe', async () => {
   let probes = 0;
@@ -161,4 +161,35 @@ test('localAI handles abort signal cleanly', async () => {
     localAI('explain', 'Sample text', '', () => {}, controller.signal),
     /unavailable|Abort/i,
   );
+});
+test('createAISession and localAI support session reuse and streaming', async () => {
+  let destroyed = 0;
+  const fakeWin = {
+    ai: {
+      languageModel: {
+        availability: async () => 'available',
+        create: async () => ({
+          promptStreaming: async function* () {
+            yield 'Hello';
+            yield 'Hello world';
+          },
+          destroy() {
+            destroyed++;
+          },
+        }),
+      },
+    },
+  };
+  const session = await createAISession('text', () => {}, null, fakeWin);
+  assert.ok(session);
+  const chunks = [];
+  const result = await localAI('explain', 'Quote', '', () => {}, null, fakeWin, {
+    session,
+    onChunk: (chunk) => chunks.push(chunk),
+  });
+  assert.equal(result, 'Hello world');
+  assert.deepEqual(chunks, ['Hello', 'Hello world']);
+  assert.equal(destroyed, 0);
+  session.destroy();
+  assert.equal(destroyed, 1);
 });

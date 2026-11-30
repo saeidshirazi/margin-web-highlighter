@@ -5,7 +5,7 @@ import { icon } from './ui.js';
 import { addSelectionSpeech } from './selection-speech.js';
 import { addProofreading } from './proofreading-ui.js';
 import { createDictation, speechAvailability } from './speech.js';
-import { localAI, hasLocalAI } from './ai.js';
+import { localAI, hasLocalAI, createAISession } from './ai.js';
 const css = `:host{all:initial;font-family:system-ui,sans-serif;color:#202c28;font-size:13px;line-height:1.5}*{box-sizing:border-box}button,input,textarea{font:inherit}button{cursor:pointer;border:1px solid #dce4df;border-radius:8px;background:white;padding:7px 10px;color:#253d33}button:hover{background:#f1f6f3}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #4b9172;outline-offset:2px}.box{position:fixed;z-index:2147483647;background:#fff;border:1px solid #dce4df;border-radius:13px;box-shadow:0 8px 35px #10291e33;padding:9px;max-width:calc(100vw - 20px)}.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.swatch{width:27px;height:27px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #b9c6bc}.swatch[aria-pressed=true]{box-shadow:0 0 0 2px #204c3b}.editor{width:330px}label{display:block;margin-top:10px;font-size:12px;font-weight:600}textarea,input[type=text]{width:100%;padding:8px;border:1px solid #d3ddd6;border-radius:7px;background:#fff;color:#202c28}textarea{height:100px;resize:vertical}input[type=color]{width:29px;height:29px;border:0;padding:0;background:none;cursor:pointer}.muted{color:#69786f;font-size:11px}.toast{bottom:20px;left:20px;max-width:440px}.quick{bottom:20px;right:20px}.danger{color:#a53635}.quote{max-height:80px;overflow:auto;margin:8px 0;padding:8px;background:#f3f7f3;border-radius:6px;white-space:pre-wrap}.tools button{padding:3px 8px;font-size:12px}.dictate-btn{display:inline-flex;align-items:center;justify-content:center;padding:3px 7px;vertical-align:middle}.dictate-btn.recording{background:#fee2e2;border-color:#ef4444;color:#b91c1c;animation:margin-mic-pulse 1.3s infinite ease-in-out}.dictate-btn svg{display:block;pointer-events:none}@keyframes margin-mic-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0.45)}50%{box-shadow:0 0 0 5px rgba(239,68,68,0)}}.small-btn{padding:2px 6px;font-size:11px}.ai-assist-box{margin:10px 0 4px;padding:8px 10px;border:1px solid #bbf7d0;border-radius:9px;background:#f0fdf4}.ai-assist-header{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#166534;margin-bottom:0;cursor:pointer;user-select:none}.ai-assist-header svg{display:block;pointer-events:none}.ai-assist-actions{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}.ai-action-btn{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;font-size:11px;border:1px solid #bbf7d0;border-radius:7px;background:#f0fdf4;color:#166534;cursor:pointer}.ai-action-btn:hover{background:#dcfce7}.ai-action-btn svg{display:block;pointer-events:none}.ai-action-btn:disabled{opacity:0.55;cursor:not-allowed}.ai-status{margin:5px 0 0;font-size:11px;color:#166534;min-height:0}.ai-status:empty{display:none}.ai-result-box{margin-top:7px;padding:8px;border:1px solid #bbf7d0;border-radius:7px;background:#fff;font-size:11px;line-height:1.6;max-height:130px;overflow:auto;white-space:pre-wrap;color:#202c28}.ai-result-actions{display:flex;gap:5px;margin-top:5px}.ai-result-actions button{padding:2px 7px;font-size:11px;border:1px solid #dce4df;border-radius:6px;background:#fff;color:#253d33;cursor:pointer}.ai-result-actions button:hover{background:#f1f6f3}`;
 export function createAnnotator({
   root = document.body,
@@ -421,10 +421,38 @@ export function createAnnotator({
     dictateBtn.onclick = () => toggleDictation().catch((e) => toast(e.message));
     const aiToggle = box.querySelector('[data-ai-toggle]');
     const aiBody = box.querySelector('#ai-assist-body');
+
+    // Pre-warm sessions in the background as soon as the editor opens,
+    // so they are ready by the time the user clicks Explain / Summarize.
+    // sessions[kind] holds a Promise<session|null> that resolves quickly on the second call.
+    const aiSessions = {};
+    const warmSession = (kind) => {
+      if (!aiSessions[kind] && hasLocalAI(kind === 'summary' ? 'summary' : 'text', win)) {
+        aiSessions[kind] = createAISession(
+          kind === 'summary' ? 'summary' : 'text',
+          () => {},
+          undefined,
+          win,
+        );
+      }
+    };
+    // Start warming the text session immediately (most common use: Explain).
+    warmSession('explain');
+
+    const destroyAISessions = () => {
+      for (const p of Object.values(aiSessions)) {
+        p?.then((s) => s?.destroy?.()).catch(() => {});
+      }
+    };
+
     aiToggle.addEventListener('click', () => {
       const expanded = aiBody.hidden === false;
       aiBody.hidden = expanded;
       aiToggle.setAttribute('aria-expanded', String(!expanded));
+      if (!expanded) {
+        // Also warm up summary session when user opens the card.
+        warmSession('summary');
+      }
     });
     aiToggle.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -432,6 +460,7 @@ export function createAnnotator({
         aiToggle.click();
       }
     });
+
     const aiStatus = box.querySelector('[data-ai-status]');
     const aiButtons = box.querySelectorAll('[data-ai]');
     const aiResultBox = box.querySelector('[data-ai-result]');
@@ -441,13 +470,16 @@ export function createAnnotator({
     stopAI = () => {
       aiController?.abort();
       aiController = undefined;
+      destroyAISessions();
     };
+
     const runAnnotationAI = async (kind) => {
-      if (!onAI && !hasLocalAI(kind === 'summary' ? 'summary' : 'text', win)) {
+      const sessionKind = kind === 'summary' ? 'summary' : 'text';
+      if (!onAI && !hasLocalAI(sessionKind, win)) {
         toast('On-device AI is unavailable in this browser. Use Chrome with Gemini Nano.');
         return;
       }
-      // Expand panel when AI is triggered from outside (Auto-tags button)
+      // Expand card if triggered from the Auto-tags button outside the card.
       if (kind !== 'tags' && aiBody.hidden) {
         aiBody.hidden = false;
         aiToggle.setAttribute('aria-expanded', 'true');
@@ -458,8 +490,18 @@ export function createAnnotator({
       aiButtons.forEach((b) => (b.disabled = true));
       if (aiStatus)
         aiStatus.textContent = kind === 'tags' ? 'Generating tags…' : 'Working locally…';
-      if (kind !== 'tags' && aiResultBox) aiResultBox.hidden = true;
+      if (kind !== 'tags' && aiResultBox) {
+        aiResultBox.hidden = true;
+        if (aiResultText) aiResultText.textContent = '';
+      }
+
       try {
+        // Try to get the pre-warmed session (may already be ready).
+        const warmKey = kind === 'summary' ? 'summary' : 'explain';
+        const preWarmedSession = aiSessions[warmKey] ? await aiSessions[warmKey] : null;
+        // Clear the slot so the next call creates a fresh session.
+        delete aiSessions[warmKey];
+
         const res = onAI
           ? await onAI(kind, item.text, signal)
           : await localAI(
@@ -467,12 +509,27 @@ export function createAnnotator({
               item.text,
               '',
               (s) => {
-                if (aiStatus) aiStatus.textContent = s;
+                if (aiStatus && s) aiStatus.textContent = s;
               },
               signal,
               win,
+              {
+                session: preWarmedSession,
+                // Stream output live into the result box so text appears word-by-word.
+                onChunk:
+                  kind !== 'tags' && aiResultText
+                    ? (chunk) => {
+                        currentAIResult = chunk.trim();
+                        aiResultText.textContent = currentAIResult;
+                        if (aiResultBox) aiResultBox.hidden = false;
+                        if (aiStatus) aiStatus.textContent = '';
+                      }
+                    : undefined,
+              },
             );
+
         if (signal.aborted) return;
+
         if (kind === 'tags') {
           const tagsInput = box.querySelector('[data-tags]');
           const existing = tagsInput.value
@@ -488,11 +545,15 @@ export function createAnnotator({
           tagsInput.dispatchEvent(new win.Event('input', { bubbles: true }));
           toast('Tags suggested');
         } else {
+          // Finalise result (streaming may have already set it; non-streaming sets it here).
           currentAIResult = String(res || '').trim();
           if (aiResultText) aiResultText.textContent = currentAIResult;
           if (aiResultBox) aiResultBox.hidden = false;
         }
         if (aiStatus) aiStatus.textContent = '';
+
+        // Pre-warm a fresh session for the next button press.
+        warmSession(kind === 'summary' ? 'summary' : 'explain');
       } catch (err) {
         if (!signal.aborted) {
           if (aiStatus) aiStatus.textContent = '';
@@ -502,9 +563,11 @@ export function createAnnotator({
         aiButtons.forEach((b) => (b.disabled = false));
       }
     };
+
     aiButtons.forEach((b) => {
       b.onclick = () => runAnnotationAI(b.dataset.ai);
     });
+
     const aiAddToNote = box.querySelector('[data-ai-add-to-note]');
     const aiCopy = box.querySelector('[data-ai-copy]');
     if (aiAddToNote) {

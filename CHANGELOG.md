@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.16
+
+- **AI response now streams word-by-word** — text appears immediately as Gemini Nano generates it, instead of waiting for the full response. Works in the floating annotation card, the side panel, and the library Explain dialog.
+- **Session pre-warming** — the AI language model session is created in the background as soon as you open the annotation editor, so it is ready by the time you click Explain or Summarize. Subsequent calls within the same editor reuse the warm session without paying the setup cost again.
+- **Faster second click** — after a result is shown a fresh session is pre-warmed immediately, making repeated AI use in the same session noticeably snappier.
+
 ## 0.9.15
 
 - Redesign on-device AI as a completely separate **AI Assistant** collapsible card below the note editor in the floating annotation box — no longer mixed with note formatting tools.

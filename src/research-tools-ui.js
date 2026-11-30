@@ -56,9 +56,18 @@ export function openResearchTool(kind, page, highlight, refresh) {
           explanationSource(page, highlight),
           '',
           (message) => {
-            status.textContent = message;
+            if (output.textContent === '') status.textContent = message;
           },
           controller.signal,
+          globalThis,
+          {
+            onChunk: (chunk) => {
+              result = chunk.trim();
+              output.textContent = result;
+              status.textContent = '';
+              if (result) save.disabled = false;
+            },
+          },
         )
       ).trim();
       if (!result) throw new Error('The model returned no explanation. Try again.');

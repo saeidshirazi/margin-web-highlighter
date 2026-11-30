@@ -154,6 +154,9 @@ async function render() {
     aiAskBtn.disabled = true;
     aiStatus.textContent = kind === 'summary' ? 'Summarizing page locally…' : 'Thinking locally…';
     aiOutput.hidden = true;
+    aiOutputContent.textContent = '';
+    currentAITitle = kind === 'summary' ? 'Page Summary' : `Q: ${question}`;
+    aiOutputTitle.textContent = currentAITitle;
     try {
       const pageText = await getPageText();
       const res = await localAI(
@@ -161,14 +164,24 @@ async function render() {
         pageText,
         question,
         (s) => {
-          aiStatus.textContent = s;
+          // Show progress only when output hasn't started streaming yet.
+          if (aiOutput.hidden) aiStatus.textContent = s;
         },
         signal,
+        globalThis,
+        {
+          // Stream text into the output card word-by-word so users see it immediately.
+          onChunk: (chunk) => {
+            currentAIResult = chunk.trim();
+            aiOutputContent.innerHTML = renderMarkdown(currentAIResult);
+            aiOutput.hidden = false;
+            aiStatus.textContent = '';
+          },
+        },
       );
       if (signal.aborted) return;
+      // Finalise (non-streaming path sets result here; streaming already set it).
       currentAIResult = (res || '').trim();
-      currentAITitle = kind === 'summary' ? 'Page Summary' : `Q: ${question}`;
-      aiOutputTitle.textContent = currentAITitle;
       aiOutputContent.innerHTML = renderMarkdown(currentAIResult);
       aiOutput.hidden = false;
       aiStatus.textContent = '';
