@@ -1,15 +1,15 @@
 # Chrome, Edge, Brave, and Firefox
 
-Margin 0.8.1 has separate native browser builds. Research and JSON backups use the same format in all four. Export a backup before updating; see [Chrome identity migration](docs/INSTALL.md#update-without-losing-your-library) when moving from an older public Chrome build. Reload the original entry/folder for updates retaining the same ID. Uninstalling removes local data.
+Margin has separate native browser builds. Research and JSON backups use the same format in all four. Export a backup before updating; see [Chrome identity migration](docs/INSTALL.md#update-without-losing-your-library) when moving from an older public Chrome build. Reload the original entry/folder for updates retaining the same ID. Uninstalling removes local data.
 
 ## Install
 
-| Browser               | Folder / archive                                     | Steps                                                                                                                                                                                |
-| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Chrome 150+           | `dist` / `margin-0.8.1-chrome.zip`                   | Extract to a stable folder. Open `chrome://extensions` → Developer mode → Load unpacked. Read the Chrome identity-migration guide before updating.                                   |
-| Edge 150+             | `dist-edge` / `margin-0.8.1-edge.zip`                | Extract to a stable folder. Open `edge://extensions` → Developer mode → Load unpacked → select the extracted folder.                                                                 |
-| Brave (Chromium 150+) | `dist-brave` / `margin-0.8.1-brave.zip`              | Extract to a stable folder. Open `brave://extensions` → Developer mode → Load unpacked → select the extracted folder.                                                                |
-| Firefox 150+          | `dist-firefox` / `margin-0.8.1-firefox-unsigned.xpi` | For testing, open `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → select the XPI or `dist-firefox/manifest.json`. Temporary installation ends when Firefox closes. |
+| Browser               | Folder / archive                                         | Steps                                                                                                                                                                                |
+| --------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Chrome 150+           | `dist` / `margin-<version>-chrome.zip`                   | Extract to a stable folder. Open `chrome://extensions` → Developer mode → Load unpacked. Read the Chrome identity-migration guide before updating.                                   |
+| Edge 150+             | `dist-edge` / `margin-<version>-edge.zip`                | Extract to a stable folder. Open `edge://extensions` → Developer mode → Load unpacked → select the extracted folder.                                                                 |
+| Brave (Chromium 150+) | `dist-brave` / `margin-<version>-brave.zip`              | Extract to a stable folder. Open `brave://extensions` → Developer mode → Load unpacked → select the extracted folder.                                                                |
+| Firefox 150+          | `dist-firefox` / `margin-<version>-firefox-unsigned.xpi` | For testing, open `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → select the XPI or `dist-firefox/manifest.json`. Temporary installation ends when Firefox closes. |
 
 **Permanent Firefox installation requires Mozilla signing.** This XPI is unsigned; it has not been uploaded or published. A maintainer can obtain an unlisted signed XPI before distribution, or publish on AMO. Do not disable signature checks. See [Mozilla signing and distribution](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/).
 

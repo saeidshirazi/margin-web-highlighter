@@ -12,6 +12,6 @@ Include the extension/browser versions, expected impact, and a minimal public or
 
 ## Scope and data handling
 
-Review [Privacy](PRIVACY.md) for storage, permissions and optional online services. Keep independent backups. Optional sync is not end-to-end encrypted by Margin. A user-selected encrypted backup does not encrypt the extension’s local database.
+Review [Privacy](PRIVACY.md) for storage, permissions and optional online services. Keep independent backups. Ordinary library records are not end-to-end encrypted by Margin during sync. Selected private records retain their vault encryption in backups and sync. Password encryption for a backup protects the exported file; it does not encrypt the entire local database. See [private-note protection and limits](docs/PRIVATE-NOTES.md).
 
 Public packages exclude maintainer OAuth registration, API keys, client secrets, tokens and personal research. Public manifest keys and OAuth client IDs are identifiers, not private signing credentials. Please still avoid attaching your local configuration to an issue.

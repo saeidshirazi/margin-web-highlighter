@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.23
+
+- Update the extension's display name to Margin — Private Highlights & Notes.
+- Rewrite the README around local storage, selected-content encryption, installation and everyday reading workflows.
+- Add five screenshots from the released extension, with sample content and links to full-size images.
+- Clarify the distinction between private-record encryption, ordinary library storage and backup encryption in the security documentation. Refresh browser-package naming examples.
+
 ## 0.9.22
 
 - Protect saved highlight quotes and annotations together, including their anchors, repair history and linked flashcard text. Private records stay encrypted in backups and sync.

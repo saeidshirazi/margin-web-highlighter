@@ -1,4 +1,4 @@
-# Features in Margin 0.9.9
+# Margin features
 
 [Install](docs/INSTALL.md) · [Getting started](docs/GETTING-STARTED.md) · [Browser compatibility and tests](CROSS-BROWSER.md)
 
