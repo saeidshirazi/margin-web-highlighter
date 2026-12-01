@@ -1,3 +1,10 @@
+import {
+  validateNoteLock,
+  validateNoteVault,
+  privateNoteFields,
+  erasePrivateFields,
+} from './note-lock.js';
+import { stableJSON } from './sync-state.js';
 import { validateDraftCards } from './research-assistant.js';
 import {
   DEFAULT_SETTINGS,
@@ -156,9 +163,18 @@ export async function snapshot() {
       request(s.settings.get(PRESETS_KEY)),
     ]);
     return {
-      pages,
-      highlights,
-      cards,
+      pages: pages.map((p) => (p.noteLock ? erasePrivateFields(p) : p)),
+      highlights: highlights.map((h) => (h.noteLock ? erasePrivateFields(h) : h)),
+      cards: cards.map((c) => {
+        const parent = highlights.find((h) => h.id === c.highlightId);
+        return c.noteLock || parent?.noteLock
+          ? {
+              ...erasePrivateFields(c),
+              noteLock: c.noteLock || parent.noteLock,
+              privateHighlightId: c.highlightId,
+            }
+          : c;
+      }),
       settings: { ...DEFAULT_SETTINGS, ...settings?.value },
       exportPresets: normalizePresets(presets?.value || []),
     };
@@ -171,6 +187,17 @@ export async function backupSnapshot() {
         request(name === 'settings' ? s.settings.get('main') : s[name].getAll()),
       ),
     );
+    const journal = (await request(s.settings.get('drive-journal')))?.value;
+    const needsUpgrade = (value) => value?.noteLock?.version === 1 && value.anchor;
+    if (
+      highlights.some(needsUpgrade) ||
+      [...Object.values(journal?.entries || {}), ...Object.values(journal?.conflicts || {})].some(
+        (entry) => needsUpgrade(entry.value),
+      )
+    )
+      throw new Error(
+        'Enter your master password once to upgrade older private quotes before backing up or syncing.',
+      );
     return {
       format: 'margin-backup',
       version: VERSION,
@@ -189,7 +216,11 @@ export async function pageData(url) {
     const page = await request(s.pages.index('url').get(canonicalUrl(url)));
     const highlights = page ? await request(s.highlights.index('pageId').getAll(page.id)) : [];
     const settings = await request(s.settings.get('main'));
-    return { page, highlights, settings: { ...DEFAULT_SETTINGS, ...settings?.value } };
+    return {
+      page: page?.noteLock ? erasePrivateFields(page) : page,
+      highlights: highlights.map((h) => (h.noteLock ? erasePrivateFields(h) : h)),
+      settings: { ...DEFAULT_SETTINGS, ...settings?.value },
+    };
   });
 }
 export function pageByUrl(url) {
@@ -201,6 +232,16 @@ async function savePageRecord(store, input) {
   const url = canonicalUrl(input.url);
   const now = Date.now();
   const old = await request(store.index('url').get(url));
+  if (input.noteLock !== undefined)
+    throw new Error('Use the private-note controls to protect a note.');
+  if (
+    old?.noteLock &&
+    (['note', ...(old.type === 'note' ? ['text', 'article', 'summary', 'transcript'] : [])].some(
+      (key) => input[key] !== undefined,
+    ) ||
+      (input.type !== undefined && input.type !== old.type))
+  )
+    throw new Error('This note is locked. Open it in the library to edit it securely.');
   const page = {
     id: old?.id || uid(),
     url,
@@ -238,6 +279,8 @@ export function savePage(input) {
   return transaction(['pages'], 'readwrite', ({ pages }) => savePageRecord(pages, input));
 }
 export async function addHighlight(input) {
+  if (input.noteLock !== undefined)
+    throw new Error('Use the private-note controls to protect a note.');
   if (!input.text?.trim() || input.text.length > 100000 || !input.anchor)
     throw new Error('Select text before highlighting');
   return transaction(['highlights', 'pages'], 'readwrite', async (s) => {
@@ -277,6 +320,8 @@ export async function noteDraft(id, { action, token, text, previousToken }) {
   return transaction(['highlights', 'settings'], 'readwrite', async (s) => {
     const highlight = await request(s.highlights.get(id));
     if (!highlight) throw new Error('Highlight no longer exists');
+    if (highlight.noteLock)
+      throw new Error('This note is locked. Drafts cannot be saved outside the vault.');
     if (text !== highlight.note) await request(s.settings.put({ id: key, value: { token, text } }));
     else if (typeof previousToken === 'string')
       await discardNoteDraft(s.settings, key, previousToken);
@@ -290,6 +335,8 @@ export async function updateHighlight(id, patch, draftToken) {
   return transaction(stores, 'readwrite', async (s) => {
     const old = await request(s.highlights.get(id));
     if (!old) throw new Error('Highlight no longer exists');
+    if (patch.noteLock !== undefined || (old.noteLock && patch.note !== undefined))
+      throw new Error('This note is locked. Open it in the library to edit it securely.');
     const next = { ...old, updatedAt: Math.max(Date.now(), old.updatedAt + 1) };
     if (patch.color !== undefined) next.color = color(patch.color);
     if (patch.note !== undefined) next.note = String(patch.note);
@@ -320,6 +367,8 @@ export async function repairHighlight(id, { text, anchor, expectedUpdatedAt }) {
   return transaction(['highlights', 'pages'], 'readwrite', async (s) => {
     const old = await request(s.highlights.get(id));
     if (!old) throw new Error('This highlight was deleted. Your selection has not been saved.');
+    if (old.noteLock)
+      throw new Error('This highlight is locked. Remove protection before repairing its location.');
     if (old.updatedAt !== expectedUpdatedAt)
       throw new Error(
         'This highlight changed in another tab or device. Cancel and start repair again.',
@@ -703,6 +752,10 @@ export async function addCard(input) {
       if (!highlight || highlight.pageId !== input.pageId)
         throw new Error('The source highlight no longer exists on this page');
     }
+    if (input.highlightId && (await request(s.highlights.get(input.highlightId)))?.noteLock)
+      throw new Error(
+        'This highlight is locked. Remove protection before creating a separate flashcard.',
+      );
     const card = {
       id: uid(),
       pageId: input.pageId,
@@ -778,12 +831,26 @@ export async function importBackup(data, { preview = false, expected } = {}) {
     const map = new Map();
     const titles = new Map(validated.pages.map((page) => [page.id, page.title.slice(0, 160)]));
     const highlightKey = (h, pageId = h.pageId) =>
-      JSON.stringify([pageId, h.text, anchorKey(h.anchor), h.note, h.color, h.tags]);
+      JSON.stringify([
+        pageId,
+        h.text,
+        anchorKey(h.anchor),
+        h.note,
+        h.color,
+        h.tags,
+        h.noteLock || null,
+      ]);
     const highlights = new Map(
       (await request(s.highlights.getAll())).map((item) => [highlightKey(item), item.id]),
     );
     const highlightMap = new Map();
-    const cardKey = (c, pageId = c.pageId) => JSON.stringify([pageId, c.question, c.answer]);
+    const cardKey = (c, pageId = c.pageId) =>
+      JSON.stringify([
+        pageId,
+        c.question,
+        c.answer,
+        c.noteLock ? [c.privateCardId || c.id, c.noteLock] : null,
+      ]);
     const cards = new Set((await request(s.cards.getAll())).map((item) => cardKey(item)));
     for (const p of validated.pages) {
       const url = canonicalUrl(p.url);
@@ -827,6 +894,7 @@ export async function importBackup(data, { preview = false, expected } = {}) {
           ...c,
           id: uid(),
           highlightId: highlightMap.get(c.highlightId) || '',
+          ...(c.noteLock ? { privateHighlightId: highlightMap.get(c.highlightId) || '' } : {}),
           pageId,
         });
         report.cards.added++;
@@ -904,6 +972,8 @@ export async function appendNote({ pageId, text, highlightId = '' }) {
     const target = highlightId ? await request(s.highlights.get(highlightId)) : page;
     if (!target || (highlightId && target.pageId !== pageId))
       throw new Error('This highlight was deleted.');
+    if (target.noteLock)
+      throw new Error('This note is locked. Unlock it in the library before adding text.');
     target.note = (target.note ? target.note + '\n\n' : '') + String(text);
     target.updatedAt = Math.max(Date.now(), target.updatedAt + 1);
     if (highlightId) await request(s.pages.put({ ...page, updatedAt: target.updatedAt }));
@@ -953,5 +1023,419 @@ export async function addDraftCards({ pageId, cards }) {
     }));
     for (const card of records) await request(s.cards.put(card));
     return records;
+  });
+}
+
+const PRIVATE_VAULT_KEY = 'private-note-vault';
+const protectionStore = (kind) => {
+  if (!['pages', 'highlights'].includes(kind)) throw new Error('Invalid private-note target');
+  return kind;
+};
+const lockedHeaders = (pages, highlights, configured) => {
+  const headers = new Map();
+  for (const vault of [
+    configured,
+    ...pages.map((r) => r.noteLock?.vault),
+    ...highlights.map((r) => r.noteLock?.vault),
+  ].filter(Boolean)) {
+    const previous = headers.get(vault.id);
+    if (!previous || previous.epoch < vault.epoch) headers.set(vault.id, validateNoteVault(vault));
+  }
+  return [...headers.values()];
+};
+export async function noteVaults() {
+  return transaction(['pages', 'highlights', 'settings'], 'readonly', async (s) =>
+    lockedHeaders(
+      await request(s.pages.getAll()),
+      await request(s.highlights.getAll()),
+      (await request(s.settings.get(PRIVATE_VAULT_KEY)))?.value,
+    ),
+  );
+}
+export async function saveNoteVault(input) {
+  const vault = validateNoteVault(input);
+  return transaction(['settings'], 'readwrite', async (s) => {
+    const old = (await request(s.settings.get(PRIVATE_VAULT_KEY)))?.value;
+    if (old && old.id !== vault.id)
+      throw new Error('A master-password vault is already configured.');
+    if (old && old.epoch > vault.epoch)
+      throw new Error('The vault password changed. Unlock it again.');
+    await request(s.settings.put({ id: PRIVATE_VAULT_KEY, value: vault }));
+    return vault;
+  });
+}
+const cacheMatches = (entry, area, kind, record, page, value) => {
+  try {
+    const [store, id] = JSON.parse(area === 'conflicts' ? entry.key : entry);
+    return (
+      (store === kind && id === (kind === 'pages' ? page.url : record.id)) ||
+      (kind === 'highlights' && store === 'cards' && value?.highlightId === record.id)
+    );
+  } catch {
+    return false;
+  }
+};
+export async function noteProtectionData({ kind, id }) {
+  protectionStore(kind);
+  const data = await transaction(
+    ['pages', 'highlights', 'cards', 'settings'],
+    'readonly',
+    async (s) => {
+      const record = await request(s[kind].get(id));
+      if (!record) throw new Error('This note no longer exists.');
+      const page = kind === 'pages' ? record : await request(s.pages.get(record.pageId));
+      if (!page) throw new Error('The source was deleted.');
+      const draft =
+        kind === 'highlights' ? (await request(s.settings.get(noteDraftKey(id))))?.value : null;
+      if (draft && draft.text !== record.note)
+        throw new Error('Save or discard the unsaved annotation draft before locking this note.');
+      const journal = (await request(s.settings.get('drive-journal')))?.value;
+      const caches = [];
+      for (const area of ['entries', 'conflicts'])
+        for (const [key, entry] of Object.entries(journal?.[area] || {})) {
+          if (
+            entry.value &&
+            (!entry.value.noteLock ||
+              (kind === 'highlights' && entry.value.noteLock.version === 1)) &&
+            cacheMatches(area === 'entries' ? key : entry, area, kind, record, page, entry.value)
+          ) {
+            caches.push({
+              area,
+              key,
+              hash: entry.hash,
+              fields: privateNoteFields(entry.value),
+              ...(entry.value.noteLock ? { previousLock: entry.value.noteLock } : {}),
+            });
+          }
+        }
+      const cards =
+        kind === 'highlights'
+          ? (await request(s.cards.getAll())).filter((c) => c.highlightId === id)
+          : [];
+      return { record, caches, cards };
+    },
+  );
+  return { ...data, cardVersion: await protectedHash(data.cards) };
+}
+const protectedHash = async (value) => {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stableJSON(value)));
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+async function requireCurrentVault(vault) {
+  const current = (await noteVaults()).find((header) => header.id === vault.id);
+  if (!current || JSON.stringify(current) !== JSON.stringify(vault))
+    throw new Error('The master password or vault changed. Unlock private notes again.');
+}
+export async function createProtectedNote({
+  url: inputUrl,
+  title,
+  collection = '',
+  noteLock: envelope,
+}) {
+  const lock = validateNoteLock(envelope);
+  await requireCurrentVault(lock.vault);
+  const url = canonicalUrl(inputUrl);
+  if (!url.startsWith('local://note/')) throw new Error('Use a local private-note address.');
+  return transaction(['pages'], 'readwrite', async (s) => {
+    const existing = await request(s.pages.index('url').get(url));
+    if (existing && (!existing.noteLock || existing.noteLock.vault.id !== lock.vault.id))
+      throw new Error('This note address is already in use.');
+    const now = Date.now();
+    const record = {
+      ...existing,
+      id: existing?.id || uid(),
+      url,
+      title: String(title || 'Private note').slice(0, 2000),
+      type: 'note',
+      collection: collectionTarget(collection),
+      tags: existing?.tags || [],
+      bookmarked: existing?.bookmarked || false,
+      note: '',
+      text: '',
+      article: '',
+      summary: '',
+      transcript: [],
+      noteLock: lock,
+      createdAt: existing?.createdAt || now,
+      updatedAt: Math.max(now, (existing?.updatedAt || 0) + 1),
+    };
+    await request(s.pages.put(record));
+    return record;
+  });
+}
+export async function saveProtectedNote({
+  kind,
+  id,
+  expectedUpdatedAt,
+  noteLock,
+  cacheLocks = [],
+  cardVersion,
+}) {
+  protectionStore(kind);
+  const lock = validateNoteLock(noteLock);
+  await requireCurrentVault(lock.vault);
+  const data = await noteProtectionData({ kind, id });
+  if (data.record.updatedAt !== expectedUpdatedAt)
+    throw new Error('This note changed. Reopen it before protecting or saving it.');
+  if (kind === 'highlights' && lock.version !== 2)
+    throw new Error('Protect both the quote and annotation with the current version of Margin.');
+  if (data.cards.length && cardVersion !== data.cardVersion)
+    throw new Error('Related flashcards changed. Reopen this note before protecting it.');
+  const savedJournal = (await get('settings', 'drive-journal'))?.value;
+  const journal = savedJournal ? structuredClone(savedJournal) : null;
+  if (cacheLocks.length !== data.caches.length)
+    throw new Error('Sync history changed. Reopen this note and try again.');
+  for (const cache of data.caches) {
+    const replacement = cacheLocks.find(
+      (item) => item.area === cache.area && item.key === cache.key && item.hash === cache.hash,
+    );
+    if (!replacement) throw new Error('Sync history changed. Reopen this note and try again.');
+    const sealed = validateNoteLock(replacement.noteLock);
+    if (JSON.stringify(sealed.vault) !== JSON.stringify(lock.vault))
+      throw new Error('The recovery copy belongs to another vault.');
+    const entry = journal[cache.area][cache.key];
+    entry.value = { ...erasePrivateFields(entry.value), noteLock: sealed };
+    entry.hash = await protectedHash(entry.value);
+  }
+  return transaction(['pages', 'highlights', 'cards', 'settings'], 'readwrite', async (s) => {
+    const current = await request(s[kind].get(id));
+    if (
+      !current ||
+      current.updatedAt !== expectedUpdatedAt ||
+      JSON.stringify((await request(s.settings.get('drive-journal')))?.value) !==
+        JSON.stringify(savedJournal)
+    )
+      throw new Error('This note or sync history changed. Reopen it and try again.');
+    const currentCards =
+      kind === 'highlights'
+        ? (await request(s.cards.getAll())).filter((c) => c.highlightId === id)
+        : [];
+    if (JSON.stringify(currentCards) !== JSON.stringify(data.cards))
+      throw new Error('Related flashcards changed. Reopen this note.');
+    const updatedAt = Math.max(Date.now(), current.updatedAt + 1);
+    const next = { ...erasePrivateFields(current), noteLock: lock, updatedAt };
+    await request(s[kind].put(next));
+    if (kind === 'highlights') {
+      for (const card of currentCards)
+        await request(
+          s.cards.put({
+            ...erasePrivateFields(card),
+            privateHighlightId: id,
+            privateCardId: card.privateCardId || card.id,
+            noteLock: lock,
+          }),
+        );
+      await request(s.settings.delete(noteDraftKey(id)));
+      const page = await request(s.pages.get(current.pageId));
+      if (page) await request(s.pages.put({ ...page, updatedAt }));
+    }
+    if (journal && data.caches.length)
+      await request(s.settings.put({ id: 'drive-journal', value: journal }));
+    return next;
+  });
+}
+export async function removeNoteProtection({ kind, id, expectedUpdatedAt, fields }) {
+  protectionStore(kind);
+  if (!fields || typeof fields.note !== 'string' || JSON.stringify(fields).length > 2000000)
+    throw new Error('Invalid note text');
+  return transaction(['pages', 'highlights', 'cards'], 'readwrite', async (s) => {
+    const current = await request(s[kind].get(id));
+    if (!current?.noteLock || current.updatedAt !== expectedUpdatedAt)
+      throw new Error('This note changed. Reopen it before removing protection.');
+    const next = { ...current };
+    delete next.noteLock;
+    next.noteProtectionRemoved = true;
+    next.note = fields.note;
+    if (kind === 'highlights' && current.noteLock.version === 2) {
+      if (
+        typeof fields.text !== 'string' ||
+        !fields.text ||
+        !fields.anchor ||
+        fields.anchor.exact !== fields.text
+      )
+        throw new Error('The decrypted quote or anchor is invalid.');
+      next.text = fields.text;
+      next.anchor = fields.anchor;
+      if (fields.originalText) next.originalText = fields.originalText;
+      if (fields.repairHistory?.length) next.repairHistory = fields.repairHistory;
+    }
+    if (current.type === 'note') {
+      for (const key of ['text', 'article', 'summary'])
+        next[key] = typeof fields[key] === 'string' ? fields[key] : '';
+      next.transcript = Array.isArray(fields.transcript) ? fields.transcript : [];
+    }
+    if (kind === 'highlights')
+      for (const saved of fields.cards || []) {
+        const card = (await request(s.cards.getAll())).find(
+          (c) => c.highlightId === id && (c.privateCardId || c.id) === saved.id,
+        );
+        if (!card || !card.noteLock) continue;
+        if (typeof saved.question !== 'string' || typeof saved.answer !== 'string')
+          throw new Error('Invalid private flashcard');
+        const restored = {
+          ...card,
+          question: saved.question,
+          answer: saved.answer,
+          noteProtectionRemoved: true,
+        };
+        delete restored.noteLock;
+        delete restored.privateHighlightId;
+        delete restored.privateCardId;
+        await request(s.cards.put(restored));
+      }
+    next.updatedAt = Math.max(Date.now(), current.updatedAt + 1);
+    await request(s[kind].put(next));
+    return next;
+  });
+}
+export async function noteVaultRotationData(id) {
+  const vault = (await noteVaults()).find((header) => header.id === id);
+  if (!vault) throw new Error('The vault no longer exists.');
+  return transaction(['pages', 'highlights', 'cards', 'settings'], 'readonly', async (s) => {
+    const records = [];
+    for (const kind of ['pages', 'highlights', 'cards'])
+      for (const record of await request(s[kind].getAll())) {
+        if (record.noteLock?.vault.id === id)
+          records.push({
+            kind,
+            id: record.id,
+            updatedAt: record.updatedAt,
+            noteLock: record.noteLock,
+          });
+      }
+    const caches = [];
+    const journal = (await request(s.settings.get('drive-journal')))?.value;
+    for (const area of ['entries', 'conflicts'])
+      for (const [key, entry] of Object.entries(journal?.[area] || {})) {
+        if (entry.value?.noteLock?.vault.id === id)
+          caches.push({ area, key, hash: entry.hash, noteLock: entry.value.noteLock });
+      }
+    return { vault, records, caches };
+  });
+}
+export async function replaceNoteVault({
+  previousId,
+  vault: input,
+  expectedEpoch,
+  records = [],
+  cacheLocks = [],
+}) {
+  const vault = validateNoteVault(input);
+  const data = await noteVaultRotationData(previousId);
+  if (
+    data.vault.epoch !== expectedEpoch ||
+    vault.id === previousId ||
+    data.records.length !== records.length ||
+    data.caches.length !== cacheLocks.length
+  )
+    throw new Error('The vault changed. Reopen password settings and try again.');
+  const replacements = new Map();
+  for (const record of data.records) {
+    const replacement = records.find(
+      (item) =>
+        item.kind === record.kind && item.id === record.id && item.updatedAt === record.updatedAt,
+    );
+    if (!replacement) throw new Error('A protected note changed. Try changing the password again.');
+    const lock = validateNoteLock(replacement.noteLock);
+    if (record.noteLock.version === 2 && lock.version !== 2)
+      throw new Error('Cannot downgrade private-quote protection.');
+    if (JSON.stringify(lock.vault) !== JSON.stringify(vault))
+      throw new Error('The note uses a different vault key.');
+    replacements.set(`${record.kind}:${record.id}`, lock);
+  }
+  const originalJournal = (await get('settings', 'drive-journal'))?.value;
+  const journal = originalJournal ? structuredClone(originalJournal) : null;
+  for (const cache of data.caches) {
+    const replacement = cacheLocks.find(
+      (item) => item.area === cache.area && item.key === cache.key && item.hash === cache.hash,
+    );
+    if (!replacement) throw new Error('Sync history changed. Try changing the password again.');
+    const lock = validateNoteLock(replacement.noteLock);
+    if (cache.noteLock.version === 2 && lock.version !== 2)
+      throw new Error('Cannot downgrade private-quote recovery protection.');
+    if (JSON.stringify(lock.vault) !== JSON.stringify(vault))
+      throw new Error('The recovery copy uses another vault key.');
+    const entry = journal[cache.area][cache.key];
+    entry.value.noteLock = lock;
+    entry.hash = await protectedHash(entry.value);
+  }
+  return transaction(['pages', 'highlights', 'cards', 'settings'], 'readwrite', async (s) => {
+    if (
+      JSON.stringify((await request(s.settings.get('drive-journal')))?.value) !==
+      JSON.stringify(originalJournal)
+    )
+      throw new Error('Sync history changed. Try changing the password again.');
+    for (const kind of ['pages', 'highlights', 'cards'])
+      for (const record of await request(s[kind].getAll())) {
+        if (record.noteLock?.vault.id !== previousId) continue;
+        const previous = data.records.find(
+          (entry) => entry.kind === kind && entry.id === record.id,
+        );
+        if (!previous || record.updatedAt !== previous.updatedAt)
+          throw new Error('A protected note changed. Try changing the password again.');
+        await request(
+          s[kind].put({
+            ...record,
+            noteLock: replacements.get(`${kind}:${record.id}`),
+            updatedAt: Math.max(Date.now(), (record.updatedAt || 0) + 1),
+          }),
+        );
+      }
+    await request(s.settings.put({ id: PRIVATE_VAULT_KEY, value: vault }));
+    if (journal) await request(s.settings.put({ id: 'drive-journal', value: journal }));
+    return vault;
+  });
+}
+
+export async function legacyPrivateQuoteCaches(vaultId) {
+  const journal = (await get('settings', 'drive-journal'))?.value;
+  const caches = [];
+  for (const area of ['entries', 'conflicts'])
+    for (const [key, entry] of Object.entries(journal?.[area] || {})) {
+      if (
+        entry.value?.noteLock?.version === 1 &&
+        entry.value.anchor &&
+        entry.value.noteLock.vault.id === vaultId
+      )
+        caches.push({
+          area,
+          key,
+          hash: entry.hash,
+          fields: privateNoteFields(entry.value),
+          previousLock: entry.value.noteLock,
+        });
+    }
+  return caches;
+}
+export async function sealLegacyPrivateQuoteCaches({ vaultId, replacements }) {
+  const caches = await legacyPrivateQuoteCaches(vaultId);
+  if (caches.length !== replacements.length)
+    throw new Error('Private recovery history changed. Enter your password again.');
+  const previous = (await get('settings', 'drive-journal'))?.value;
+  if (!previous && !caches.length) return;
+  const journal = structuredClone(previous);
+  for (const cache of caches) {
+    const replacement = replacements.find(
+      (item) => item.area === cache.area && item.key === cache.key && item.hash === cache.hash,
+    );
+    if (!replacement)
+      throw new Error('Private recovery history changed. Enter your password again.');
+    const lock = validateNoteLock(replacement.noteLock);
+    if (lock.version !== 2 || lock.vault.id !== vaultId)
+      throw new Error('Invalid private-quote recovery envelope');
+    await requireCurrentVault(lock.vault);
+    const entry = journal[cache.area]?.[cache.key];
+    if (!entry || entry.hash !== cache.hash)
+      throw new Error('Private recovery history changed. Enter your password again.');
+    entry.value = { ...erasePrivateFields(entry.value), noteLock: lock };
+    entry.hash = await protectedHash(entry.value);
+  }
+  return transaction(['settings'], 'readwrite', async (s) => {
+    if (
+      JSON.stringify((await request(s.settings.get('drive-journal')))?.value) !==
+      JSON.stringify(previous)
+    )
+      throw new Error('Private recovery history changed. Enter your password again.');
+    await request(s.settings.put({ id: 'drive-journal', value: journal }));
   });
 }

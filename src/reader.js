@@ -1,3 +1,5 @@
+import { privateNotePlaceholder } from './note-privacy-view.js';
+import { bindNoteProtection } from './note-vault-ui.js';
 import { extension } from './platform.js';
 import DOMPurify from 'dompurify';
 import { renderMarkdown } from './markup.js';
@@ -14,6 +16,7 @@ const id = params.get('id');
 let state, page, controller;
 const root = document.querySelector('#app');
 async function init() {
+  controller?.dispose();
   state = await api('snapshot');
   page = state.pages.find((p) => p.id === id);
   if (!page) throw new Error('This page is no longer in your library.');
@@ -21,6 +24,15 @@ async function init() {
   document.title = page.title + ' — Margin Reader';
   root.innerHTML = `<header class="reader-bar" data-margin-ui><div class="brand">${icon('logo', 23)}margin <span class="muted small">/ reader</span></div><label class="small">Theme <select id="theme">${['light', 'sepia', 'dark', 'contrast', 'auto'].map((t) => `<option ${t === state.settings.theme ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="small">Size <input id="size" type="range" min="14" max="36" value="${state.settings.readerSize}" aria-label="Font size" style="width:75px"></label><label class="small">Width <input id="width" type="range" min="440" max="1100" value="${state.settings.readerWidth}" aria-label="Reading width" style="width:65px"></label><label class="small">Spacing <input id="line" type="range" min="1.2" max="2.5" step="0.05" value="${state.settings.readerLine}" aria-label="Line spacing" style="width:65px"></label><button id="quick">Quick highlight</button><button id="library">${icon('book', 15)}Library</button><button id="print">Print</button></header><main class="reader"><div class="eyebrow">Saved for offline reading</div><h1>${esc(page.title)}</h1><p class="muted small">${esc(page.byline || '')}${safeUrl(page.url) ? ` · <a href="${esc(safeUrl(page.url))}" rel="noreferrer" target="_blank">Original source ${icon('external', 11)}</a>` : ''}</p><article id="article" class="reader-article"></article></main>`;
   const article = root.querySelector('#article');
+  const renderPrivateNote = () => {
+    article.innerHTML = page.noteLock
+      ? privateNotePlaceholder(page, 'pages')
+      : renderMarkdown(page.note);
+    bindNoteProtection(article, async () => {
+      page = (await api('page-data', { url: page.url })).page;
+      renderPrivateNote();
+    });
+  };
   if (page.transcript?.length) {
     const follow = document.createElement('button');
     follow.textContent = 'Follow video';
@@ -105,7 +117,7 @@ async function init() {
       ALLOWED_ATTR: [],
     });
   } else if (page.type === 'note') {
-    article.innerHTML = renderMarkdown(page.note);
+    renderPrivateNote();
   } else if (page.text) {
     article.textContent = page.text;
     article.style.whiteSpace = 'pre-wrap';
@@ -149,7 +161,7 @@ async function init() {
     remove: (id) => api('delete-highlight', { id }),
     restore: (item) => api('restore-highlight', { item }),
     onColor: (color) => api('settings', { color }),
-    onLibrary: () => api('open-library', { id }),
+    onLibrary: (privateTarget = {}) => api('open-library', { id, ...privateTarget }),
     onCapture: (mode, item) => api('open-capture', { pageId: id, highlightId: item?.id, mode }),
   });
   root.querySelector('#quick').onclick = () => controller.action('quick');
@@ -182,7 +194,19 @@ async function init() {
   if (page.article || page.text || page.note || page.transcript?.length)
     trackReading(id, 'reader', () => window.scrollY / (scrollLimit() || 1), resumed);
   extension.storage.onChanged.addListener((c) => {
-    if (c.revision) controller.refresh().catch(() => {});
+    if (!c.revision) return;
+    controller.refresh().catch(() => {});
+    if (page.type === 'note')
+      api('page-data', { url: page.url })
+        .then((data) => {
+          if (!data.page) {
+            article.textContent = 'This note was deleted.';
+            return;
+          }
+          page = data.page;
+          renderPrivateNote();
+        })
+        .catch(() => {});
   });
 }
 init().catch((e) => (root.innerHTML = `<p class="loading">${esc(e.message)}</p>`));

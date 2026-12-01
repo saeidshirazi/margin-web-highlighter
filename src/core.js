@@ -1,3 +1,4 @@
+import { validateNoteLock } from './note-lock.js';
 import { inCollection, collectionPath } from './organization.js';
 export const VERSION = 2;
 const COLORS = ['#ffe08a', '#a8e6cf', '#9ed5fa', '#d6bafa', '#ffb8ce'];
@@ -81,8 +82,8 @@ export function searchMatch(page, highlights, query) {
   };
   for (const highlight of highlights) {
     const hit =
-      match('highlight', highlight.text, highlight.id) ||
-      match('highlight-note', highlight.note, highlight.id) ||
+      (!highlight.noteLock && match('highlight', highlight.text, highlight.id)) ||
+      (!highlight.noteLock && match('highlight-note', highlight.note, highlight.id)) ||
       match('highlight', highlight.tags.join(' '), highlight.id);
     if (hit) return hit;
   }
@@ -137,9 +138,12 @@ export function searchHighlights(pages, highlights, filters = {}) {
       if (filters.tag && !tags.includes(filters.tag)) return [];
       if (
         expression &&
-        ![highlight.text, highlight.note, page.title, page.url, ...tags].some((text) =>
-          expression.test(text || ''),
-        )
+        ![
+          ...(highlight.noteLock ? [] : [highlight.text, highlight.note]),
+          page.title,
+          page.url,
+          ...tags,
+        ].some((text) => expression.test(text || ''))
       )
         return [];
       return [{ page, highlight }];
@@ -154,12 +158,12 @@ export function toMarkdown(pages, highlights) {
   return pages
     .map((p) => {
       const source = safeUrl(p.url);
-      return `# ${p.title.replace(/[\r\n]/g, ' ')}\n\n${source ? `<${source}>\n\n` : ''}${p.tags.map((t) => '#' + t.replace(/\s/g, '-')).join(' ')}\n\n${p.note || ''}\n\n${p.summary ? '## Summary\n\n' + p.summary + '\n\n' : ''}${highlights
+      return `# ${p.title.replace(/[\r\n]/g, ' ')}\n\n${source ? `<${source}>\n\n` : ''}${p.tags.map((t) => '#' + t.replace(/\s/g, '-')).join(' ')}\n\n${p.noteLock ? '[Locked note]' : p.note || ''}\n\n${p.summary ? '## Summary\n\n' + p.summary + '\n\n' : ''}${highlights
         .filter((h) => h.pageId === p.id)
         .sort((a, b) => a.createdAt - b.createdAt)
         .map(
           (h) =>
-            `> ${h.text.replace(/\n/g, '\n> ')}\n\n${h.note || ''}\n\n${h.tags.map((t) => '#' + t.replace(/\s/g, '-')).join(' ')}\n\n`,
+            `> ${h.noteLock ? '[Locked quote]' : h.text.replace(/\n/g, '\n> ')}\n\n${h.noteLock ? '[Locked note]' : h.note || ''}\n\n${h.tags.map((t) => '#' + t.replace(/\s/g, '-')).join(' ')}\n\n`,
         )
         .join('')}`;
     })
@@ -169,11 +173,11 @@ export function toHTML(pages, highlights) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Margin research export</title><style>body{max-width:780px;margin:60px auto;font:18px/1.7 system-ui;padding:24px}blockquote{border-left:4px solid #ddd;margin:20px 0;padding:12px 20px}pre{white-space:pre-wrap}article{break-after:page}a{overflow-wrap:anywhere}@media print{body{margin:0}}</style>${pages
     .map(
       (p) =>
-        `<article><h1>${escapeHtml(p.title)}</h1><a href="${escapeHtml(safeUrl(p.url))}">${escapeHtml(p.url)}</a><p>${escapeHtml(p.tags.join(', '))}</p><pre>${escapeHtml(p.note)}</pre>${p.summary ? `<h2>Summary</h2><pre>${escapeHtml(p.summary)}</pre>` : ''}${highlights
+        `<article><h1>${escapeHtml(p.title)}</h1><a href="${escapeHtml(safeUrl(p.url))}">${escapeHtml(p.url)}</a><p>${escapeHtml(p.tags.join(', '))}</p><pre>${escapeHtml(p.noteLock ? '[Locked note]' : p.note)}</pre>${p.summary ? `<h2>Summary</h2><pre>${escapeHtml(p.summary)}</pre>` : ''}${highlights
           .filter((h) => h.pageId === p.id)
           .map(
             (h) =>
-              `<blockquote style="border-color:${color(h.color)}"><mark style="background:${color(h.color)}">${escapeHtml(h.text)}</mark><pre>${escapeHtml(h.note)}</pre><small>${escapeHtml(h.tags.join(', '))}</small></blockquote>`,
+              `<blockquote style="border-color:${color(h.color)}"><mark style="background:${color(h.color)}">${escapeHtml(h.noteLock ? '[Locked quote]' : h.text)}</mark><pre>${escapeHtml(h.noteLock ? '[Locked note]' : h.note)}</pre><small>${escapeHtml(h.tags.join(', '))}</small></blockquote>`,
           )
           .join('')}</article>`,
     )
@@ -234,6 +238,14 @@ export function validateBackup(data) {
   const pages = data.pages.map((p) => {
     if (!p || typeof p.id !== 'string' || !p.id || ids.has(p.id) || typeof p.title !== 'string')
       throw new Error('Invalid or duplicate page');
+    if (p.noteLock) {
+      p = { ...p, noteLock: validateNoteLock(p.noteLock) };
+      if (
+        p.note ||
+        (p.type === 'note' && (p.text || p.article || p.summary || p.transcript?.length))
+      )
+        throw new Error('A locked note contains unencrypted text');
+    }
     ids.add(p.id);
     const url = canonicalUrl(p.url);
     if (urls.has(url)) throw new Error('Duplicate page URL in backup');
@@ -271,7 +283,7 @@ export function validateBackup(data) {
       !h.anchor
     )
       throw new Error('Invalid highlight');
-    if (typeof h.anchor.exact !== 'string' || !h.anchor.exact)
+    if (h.noteLock?.version !== 2 && (typeof h.anchor.exact !== 'string' || !h.anchor.exact))
       throw new Error('Invalid quote anchor');
     if (
       (h.originalText !== undefined &&
@@ -298,6 +310,20 @@ export function validateBackup(data) {
         ))
     )
       throw new Error('Invalid PDF coordinates');
+    if (h.noteLock) {
+      h = { ...h, noteLock: validateNoteLock(h.noteLock) };
+      if (
+        h.note ||
+        (h.noteLock.version === 2 &&
+          (h.text ||
+            h.originalText ||
+            h.repairHistory?.length ||
+            Object.entries(h.anchor).some(
+              ([key, value]) => !['exact', 'prefix', 'suffix'].includes(key) || value !== '',
+            )))
+      )
+        throw new Error('A locked note contains unencrypted text');
+    }
     seenH.add(h.id);
     return {
       ...h,
@@ -325,6 +351,10 @@ export function validateBackup(data) {
     )
       throw new Error('Invalid flashcard');
     seenC.add(c.id);
+    if (c.noteLock) {
+      c = { ...c, noteLock: validateNoteLock(c.noteLock) };
+      if (c.question || c.answer) throw new Error('A locked flashcard contains unencrypted text');
+    }
     return { ...c, dueAt: backupTimestamp(c.dueAt) };
   });
   const assets = (data.assets || []).map((a) => {

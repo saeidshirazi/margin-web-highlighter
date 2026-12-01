@@ -1,3 +1,5 @@
+import { extensionContext, EXTENSION_UPDATED_MESSAGE } from './extension-context.js';
+import { showExtensionUpdateNotice } from './extension-update-notice.js';
 import { extension } from './platform.js';
 import { Readability } from '@mozilla/readability';
 import DOMPurify from 'dompurify';
@@ -5,7 +7,10 @@ import { api } from './api.js';
 import { createAnnotator } from './annotator.js';
 let currentUrl = location.href,
   controller,
-  disabled = false;
+  disabled = false,
+  generation = 0,
+  urlTimer,
+  stopContextWatch;
 function article() {
   const clone = document.cloneNode(true);
   clone.querySelectorAll('[data-margin-ui]').forEach((n) => n.remove());
@@ -81,7 +86,9 @@ async function save(bookmarked, reader = false) {
   });
 }
 async function start() {
+  const version = ++generation;
   const data = await api('page-data', { url: location.href });
+  if (version !== generation || !extensionContext.check()) return;
   disabled = data.settings.disabledSites.includes(location.hostname);
   controller?.dispose();
   controller = null;
@@ -96,9 +103,9 @@ async function start() {
     repair: (id, input) => api('repair-highlight', { id, ...input }),
     remove: (id) => api('delete-highlight', { id }),
     restore: (item) => api('restore-highlight', { item }),
-    onLibrary: async () => {
+    onLibrary: async (privateTarget = {}) => {
       const { page } = await api('page-data', { url: location.href });
-      await api('open-library', { id: page?.id });
+      await api('open-library', { id: page?.id, ...privateTarget });
     },
     onReader: async () => {
       const p = await save(false, true);
@@ -112,7 +119,18 @@ async function start() {
       api('open-capture', { mode, title: document.title, highlightId: item?.id }),
   });
 }
-extension.runtime.onMessage.addListener((message, _sender, reply) => {
+const onMessage = (message, _sender, reply) => {
+  const safeReply = (response) => {
+    try {
+      reply(response);
+    } catch {
+      /* the receiver may have reloaded */
+    }
+  };
+  if (!extensionContext.check()) {
+    safeReply({ ok: false, error: EXTENSION_UPDATED_MESSAGE });
+    return false;
+  }
   (async () => {
     if (message.action === 'status') return { disabled, url: location.href, title: document.title };
     if (message.action === 'video-status' || message.action === 'video-seek') {
@@ -152,26 +170,54 @@ extension.runtime.onMessage.addListener((message, _sender, reply) => {
     await controller?.action(message.action);
     return true;
   })()
-    .then((data) => reply({ ok: true, data }))
-    .catch((e) => reply({ ok: false, error: e.message }));
+    .then((data) => safeReply({ ok: true, data }))
+    .catch((e) => safeReply({ ok: false, error: e.message }));
   return true;
-});
-extension.storage.onChanged.addListener((changes) => {
+};
+const onStorage = (changes) => {
+  if (!extensionContext.check()) return;
   if (changes.revision) {
     api('page-data', { url: location.href })
       .then((data) => {
+        if (!extensionContext.check()) return;
         const now = data.settings.disabledSites.includes(location.hostname);
         if (now !== disabled) return start();
         return controller?.refresh();
       })
       .catch(() => {});
   }
-});
-// Handles single-page navigation while keeping highlights tied to the current URL.
-setInterval(() => {
-  if (currentUrl !== location.href) {
-    currentUrl = location.href;
-    start().catch(() => {});
+};
+extensionContext.subscribe(() => {
+  generation++;
+  const draft = controller?.annotationDraft() || '';
+  controller?.dispose();
+  controller = null;
+  clearInterval(urlTimer);
+  stopContextWatch?.();
+  try {
+    extension.runtime.onMessage.removeListener(onMessage);
+  } catch {
+    /* revoked context */
   }
-}, 800);
+  try {
+    extension.storage.onChanged.removeListener(onStorage);
+  } catch {
+    /* revoked context */
+  }
+  showExtensionUpdateNotice(draft);
+});
+if (extensionContext.check()) {
+  extension.runtime.onMessage.addListener(onMessage);
+  extension.storage.onChanged.addListener(onStorage);
+}
+stopContextWatch = extensionContext.watch();
+// Handles single-page navigation while keeping highlights tied to the current URL.
+if (extensionContext.check())
+  urlTimer = setInterval(() => {
+    if (!extensionContext.check()) return;
+    if (currentUrl !== location.href) {
+      currentUrl = location.href;
+      start().catch(() => {});
+    }
+  }, 800);
 start().catch(() => {});

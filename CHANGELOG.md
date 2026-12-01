@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.9.22
+
+- Protect saved highlight quotes and annotations together, including their anchors, repair history and linked flashcard text. Private records stay encrypted in backups and sync.
+- Require the master password each time a private note opens. Closing an editor clears its key access; opening another note cannot reuse it to skip the password prompt.
+- Apply the same private placeholders and unlock flow in All pages, Highlights, source details, the sidebar, Reader, Quick note and Flashcards. Standalone cards open their password prompt directly, and website links target the exact private annotation.
+- Mask private highlights on source cards even when the page note is unprotected. Remove private quotes from search, AI sources, ordinary clipboard actions and plaintext exports.
+- Upgrade older private annotations and their private recovery copies after password verification. Block new backups and sync until older saved quotes are encrypted.
+- Close stale dialogs when a note is protected in another tab. Keep protected cards intact through backup ID remapping and restore them when protection is explicitly removed.
+
+## 0.9.21
+
+- Put a visible lock control on note cards, page notes and highlight annotations. Lock or open a private note directly from its library card.
+- Show a Private note badge, decorative blurred lines and an Unlock to read button for protected notes. Hidden text is never rendered behind the blur.
+- Make the private editor's unlocked state explicit while keeping saves encrypted. Add an Unlock in library shortcut to protected website annotations.
+- Keep privacy controls usable in grid and list layouts, dark mode and narrow windows.
+
+## 0.9.20
+
+### Fixed
+
+- Detect web-page scripts left behind after an extension update or reload. Show a reconnect notice instead of "Extension context invalidated", stop stale handlers, and keep open annotation text available to copy before refreshing.
+- Keep the website open until you choose to refresh, preserving work in the page itself.
+
+## 0.9.19
+
+- Add a master-password vault for selected page and highlight note text, plus a New private note option that encrypts text before its first save.
+- Keep protected text encrypted in local storage, full JSON backups and sync. Search, AI tools and ordinary exports cannot access unlocked text from the private editor.
+- Lock private editors when their tab is hidden or another tab is activated, after five minutes without activity, or with Lock now.
+- Rotate the encryption key and re-encrypt protected notes and local sync-recovery copies atomically when the master password changes.
+- Block stale ordinary editors from overwriting protected notes, close exposed editors in other tabs when a note is locked, and preserve local recovery copies in encrypted form.
+- Pause sync if a concurrent unencrypted copy conflicts with a protected note. Update all synced devices before using private notes.
+- Titles, highlighted quotes, tags, attachments, flashcards and copies made before protection remain outside the note vault. Forgotten master passwords cannot be reset to recover encrypted text.
+
 ## 0.9.18
 
 ### Added

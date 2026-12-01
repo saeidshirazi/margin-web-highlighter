@@ -107,3 +107,9 @@ Delete individual highlights, cards, or pages in the library. Deleting a page re
 | Optional per-site HTTP/HTTPS host access | Requested remote PDF downloads, optional translation providers, or consented Google Drive API requests        |
 
 There are no `history`, `cookies`, `webRequest`, or broad `tabs` permissions. The extension does not read browsing history. A future maintainer can publish this policy with their release and provide contact information through the repository's issue/security reporting channels.
+
+## Private notes and highlights
+
+Selected page notes and saved highlights can be encrypted with a master password. Protected highlights include the saved quote, annotation, anchor, repair history and linked flashcard text. Each opening requires the password; unlocked content is confined to the private editor. The password and unwrapped vault keys are not persisted. Full JSON backups and sync retain encrypted records.
+
+Titles, tags, original websites, saved source files, attachments, unrelated cards and independently made older copies remain outside this protection. Older private annotations require one password entry to upgrade their saved quotes before new backups or sync. Forgotten passwords cannot be reset to recover private data. See [private-note protection and limits](docs/PRIVATE-NOTES.md).

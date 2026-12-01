@@ -6,7 +6,9 @@ export function researchSources(
   { ids, limit = 20000, includePageText = false } = {},
 ) {
   const byId = new Map(pages.map((page) => [page.id, page]));
-  const candidates = highlights.filter((h) => byId.has(h.pageId) && (!ids || ids.has(h.id)));
+  const candidates = highlights.filter(
+    (h) => !h.noteLock && byId.has(h.pageId) && (!ids || ids.has(h.id)),
+  );
   const entries = candidates.map((h) => ({ page: byId.get(h.pageId), highlight: h, text: h.text }));
   if (!ids)
     for (const page of pages) {

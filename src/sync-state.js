@@ -1,3 +1,4 @@
+import { privateNoteFields } from './note-lock.js';
 import { canonicalUrl, DEFAULT_SETTINGS, VERSION, validateBackup } from './core.js';
 
 const SYNC_FORMAT = 'margin-drive-sync';
@@ -94,6 +95,36 @@ function dominates(a, b) {
 function compare(a, b) {
   return a.stamp[0] - b.stamp[0] || a.stamp[1].localeCompare(b.stamp[1], 'en');
 }
+function checkPrivateConflicts(state) {
+  const protectedKeys = new Set();
+  for (const [key, entry] of Object.entries(state.entries))
+    if (entry.value?.noteLock) protectedKeys.add(key);
+  for (const entry of Object.values(state.conflicts))
+    if (entry.value?.noteLock) protectedKeys.add(entry.key);
+  for (const [key, entry] of [
+    ...Object.entries(state.entries),
+    ...Object.values(state.conflicts).map((entry) => [entry.key, entry]),
+  ]) {
+    if (
+      state.entries[key]?.value?.noteProtectionRemoved === true &&
+      !state.entries[key]?.value?.noteLock
+    )
+      continue;
+    if (
+      !entry.deleted &&
+      entry.value &&
+      protectedKeys.has(key) &&
+      !entry.value.noteLock &&
+      Object.values(privateNoteFields(entry.value)).some((value) =>
+        Array.isArray(value) ? value.length : !!value,
+      )
+    ) {
+      throw new Error(
+        'A locked note has an unencrypted sync conflict. Local data was kept. Update Margin on your other devices and protect the conflicting copy before syncing again.',
+      );
+    }
+  }
+}
 export function mergeStates(local, ...remotes) {
   const merged = structuredClone(local);
   for (const remote of remotes) {
@@ -154,6 +185,7 @@ export function mergeStates(local, ...remotes) {
       stamp: [merged.counter, merged.device],
     };
   }
+  checkPrivateConflicts(merged);
   return merged;
 }
 export function projectState(state, current) {
@@ -260,6 +292,7 @@ export async function validateState(data) {
   for (const [key, entry] of Object.entries(data.entries)) await check(key, entry);
   for (const entry of Object.values(data.conflicts)) await check(entry.key, entry);
   // Validate record content and references before any IndexedDB write.
+  checkPrivateConflicts(data);
   projectState(data, { pages: [] });
   return data;
 }

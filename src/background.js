@@ -16,6 +16,12 @@ const drive = createDriveSync({ db, serialize });
 const releaseUpdates = createReleaseUpdates();
 const mutations = new Set([
   'save-page',
+  'save-note-vault',
+  'save-protected-note',
+  'create-protected-note',
+  'remove-note-protection',
+  'replace-note-vault',
+  'seal-legacy-private-quote-caches',
   'organize-collection',
   'move-pages',
   'undo-organization',
@@ -112,6 +118,31 @@ async function handle(type, p, sender) {
       throw new Error('Save this page first');
   }
   switch (type) {
+    case 'note-vault-rotation-data':
+      return db.noteVaultRotationData(p.id);
+    case 'note-protection-status': {
+      if (!['pages', 'highlights'].includes(p.kind)) throw new Error('Invalid private-note target');
+      const record = await db.get(p.kind, p.id);
+      return { exists: !!record, locked: !!record?.noteLock, lockId: record?.noteLock?.id || null };
+    }
+    case 'note-vaults':
+      return db.noteVaults();
+    case 'legacy-private-quote-caches':
+      return db.legacyPrivateQuoteCaches(p.vaultId);
+    case 'seal-legacy-private-quote-caches':
+      return db.sealLegacyPrivateQuoteCaches(p);
+    case 'note-protection-data':
+      return db.noteProtectionData(p);
+    case 'save-note-vault':
+      return db.saveNoteVault(p);
+    case 'create-protected-note':
+      return db.createProtectedNote(p);
+    case 'save-protected-note':
+      return db.saveProtectedNote(p);
+    case 'remove-note-protection':
+      return db.removeNoteProtection(p);
+    case 'replace-note-vault':
+      return db.replaceNoteVault(p);
     case 'organize-collection':
       return db.organizeCollection(p);
     case 'move-pages':
@@ -252,6 +283,12 @@ async function handle(type, p, sender) {
       return extension.tabs.create({
         url:
           extension.runtime.getURL('library.html') +
+          (p.privateId
+            ? '?private=' +
+              encodeURIComponent(p.privateId) +
+              '&kind=' +
+              (p.kind === 'pages' ? 'pages' : 'highlights')
+            : '') +
           (p.id ? '#page=' + encodeURIComponent(p.id) : ''),
       });
     case 'open-reader':

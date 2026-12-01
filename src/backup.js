@@ -121,9 +121,9 @@ export async function exportData(format, pages, highlights, password = '', optio
             .map((h) => [
               p.title,
               p.url,
-              h.text,
+              h.noteLock ? '[Locked quote]' : h.text,
               h.color,
-              h.note,
+              h.noteLock ? '[Locked note]' : h.note,
               h.tags.join('; '),
               p.collection,
               new Date(h.createdAt).toISOString(),

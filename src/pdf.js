@@ -189,7 +189,7 @@ async function renderOne(n, el, gen) {
     update: (id, patch) => api('update-highlight', { id, patch }),
     remove: (id) => api('delete-highlight', { id }),
     restore: (item) => api('restore-highlight', { item }),
-    onLibrary: () => api('open-library', { id }),
+    onLibrary: (privateTarget = {}) => api('open-library', { id, ...privateTarget }),
     onCapture: (mode, item) => api('open-capture', { pageId: id, highlightId: item?.id, mode }),
     onColor: (color) => api('settings', { color }),
     extraAnchor: (range) => {
@@ -221,6 +221,7 @@ async function exportPDF() {
     const data = await api('page-data', { url: page.url });
     const doc = await PDFDocument.load(source);
     for (const h of data.highlights) {
+      if (h.noteLock) continue;
       const index = h.anchor.page - 1;
       if (
         index < 0 ||

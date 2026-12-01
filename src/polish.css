@@ -832,3 +832,106 @@
     display: none !important;
   }
 }
+
+/* Private-note controls stay visible in both library layouts and source details. */
+.note-privacy-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+  min-height: 34px;
+}
+.note-privacy-control.is-private {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.card-footer:has(.note-privacy-control) {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.card-footer .note-privacy-control {
+  margin-inline-start: auto;
+}
+.is-list .card-footer .note-privacy-control {
+  margin-inline-start: 0;
+}
+.private-note-placeholder {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--tint);
+  padding: 16px;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.private-note-heading,
+.private-editor-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.private-note-heading svg,
+.private-editor-state svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.private-note-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+}
+.private-note-mask {
+  display: grid;
+  gap: 7px;
+  margin: 14px 0;
+  user-select: none;
+}
+.private-note-mask i {
+  display: block;
+  width: 90%;
+  height: 7px;
+  border-radius: 5px;
+  background: var(--muted);
+  opacity: 0.25;
+  filter: blur(3px);
+}
+.private-note-mask i:nth-child(2) {
+  width: 75%;
+}
+.private-note-mask i:nth-child(3) {
+  width: 55%;
+}
+.private-note-placeholder p {
+  margin: 8px 0 12px;
+  font-size: 13px;
+}
+.private-note-placeholder button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.private-note-placeholder.is-compact {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.private-note-placeholder.is-compact .private-note-mask {
+  margin: 10px 0;
+  gap: 5px;
+}
+.private-note-placeholder.is-compact .private-note-mask i {
+  height: 5px;
+}
+.private-editor-state {
+  padding: 12px;
+  background: var(--tint);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}

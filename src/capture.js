@@ -1,3 +1,5 @@
+import { privateNotePlaceholder } from './note-privacy-view.js';
+import { bindNoteProtection } from './note-vault-ui.js';
 import { extension } from './platform.js';
 import { api } from './api.js';
 import { icon, esc, toast, applyTheme } from './ui.js';
@@ -24,6 +26,7 @@ async function initTranslation(id) {
 }
 async function init() {
   if (query.has('translate')) return initTranslation(query.get('translate'));
+  audioCleanup();
   const state = await api('snapshot'),
     page = state.pages.find((p) => p.id === id);
   if (!page) throw new Error('This source no longer exists. Open a new quick note.');
@@ -31,8 +34,21 @@ async function init() {
   document.title = 'Quick note — ' + page.title;
   root.innerHTML = `<header class="reader-bar"><div class="brand">${icon('logo', 30)}margin <span class="muted small">/ quick notes</span></div><button id="source">Back to source</button><button id="library">Library</button></header><main class="capture-page"><span class="eyebrow">Keep reading. Capture an idea.</span><h1>${esc(page.title)}</h1><p class="muted small">${highlightId ? 'Attached to the selected highlight.' : 'Notes and audio are attached to this source.'} Keep this tab open while recording; you can switch back and highlight the source.</p><form id="quick-form"><div class="modal-body"><label class="field">Quick note<textarea name="note" dir="auto" rows="5" placeholder="Type a thought, record your voice, or dictate…"></textarea></label></div><div class="row wrap"><button type="submit" class="primary">Save note & audio</button><span id="save-status" class="muted small" role="status"></span></div></form><div class="section-label">Saved voice notes</div><div id="saved-audio"></div></main>`;
   const form = root.querySelector('form');
+  const target = highlightId ? state.highlights.find((h) => h.id === highlightId) : page;
+  const showProtection = () => {
+    if (root.querySelector('[data-capture-private]')) return;
+    form.querySelector('[name=note]').value = '';
+    form.hidden = true;
+    const locked = document.createElement('section');
+    locked.dataset.capturePrivate = '';
+    locked.innerHTML = privateNotePlaceholder(target, highlightId ? 'highlights' : 'pages');
+    form.before(locked);
+    bindNoteProtection(locked, init);
+  };
+  if (target?.noteLock) showProtection();
   enhanceNotes(form);
-  if (query.get('mode') === 'voice') form.querySelector('.note-assist').open = true;
+  if (query.get('mode') === 'voice' && !target?.noteLock)
+    form.querySelector('.note-assist').open = true;
   form.onsubmit = async (e) => {
     e.preventDefault();
     const b = form.querySelector('[type=submit]');
@@ -81,5 +97,17 @@ async function loadAudio() {
     highlightId,
   });
 }
+extension.storage.onChanged.addListener((changes) => {
+  if (!changes.revision || query.has('translate')) return;
+  api('note-protection-status', {
+    kind: highlightId ? 'highlights' : 'pages',
+    id: highlightId || id,
+  })
+    .then((status) => {
+      const masked = !!root.querySelector('[data-capture-private]');
+      if (status.locked !== masked) init().catch((error) => toast(error.message));
+    })
+    .catch(() => {});
+});
 window.addEventListener('pagehide', () => audioCleanup(), { once: true });
 init().catch((e) => (root.innerHTML = `<p class="loading">${esc(e.message)}</p>`));

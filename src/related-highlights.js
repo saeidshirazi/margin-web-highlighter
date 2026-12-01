@@ -10,13 +10,14 @@ function terms(highlight) {
 }
 
 export function relatedHighlights(item, pages, highlights) {
+  if (item.noteLock) return [];
   const sources = new Map(pages.map((page) => [page.id, page]));
   const itemWords = terms(item);
   const itemTags = new Set(item.tags);
   const matches = [];
   for (const highlight of highlights) {
     const page = sources.get(highlight.pageId);
-    if (!page || highlight.id === item.id) continue;
+    if (highlight.noteLock || !page || highlight.id === item.id) continue;
     const tags = highlight.tags.filter((tag) => itemTags.has(tag));
     const candidateWords = terms(highlight);
     const words = [...candidateWords].filter((word) => itemWords.has(word));

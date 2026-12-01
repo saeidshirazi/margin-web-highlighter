@@ -26,7 +26,7 @@ export function researchMarkdown(
         ? `---\nmargin_id: ${JSON.stringify(p.id)}\ntitle: ${JSON.stringify(p.title)}\nsource: ${JSON.stringify(source || p.url)}\ntype: ${JSON.stringify(p.type || 'web')}\ncreated: ${JSON.stringify(iso(p.createdAt))}\nupdated: ${JSON.stringify(iso(p.updatedAt))}\ntags: ${JSON.stringify(cleanTags(p.tags))}\ncollection: ${JSON.stringify(p.collection || '')}\n---\n\n`
         : '';
       return (
-        `${front}# ${p.title.replace(/[\r\n]/g, ' ')}\n\n${source ? `Source: <${source}>\n\n` : ''}${p.collection ? `Collection: ${p.collection.replace(/[\r\n]/g, ' ')}\n\n` : ''}${p.tags?.length ? `Tags: ${p.tags.join(', ')}\n\n` : ''}${p.summary ? `## Summary\n\n${p.summary}\n\n` : ''}${p.note ? `## ${p.type === 'note' ? 'Document' : 'Page notes'}\n\n${p.note}\n\n` : ''}${hs.length ? '## Highlights\n\n' : ''}${hs.map((h, i) => `### ${i + 1}. Highlight\n\n> ${h.text.replace(/\n/g, '\n> ')}\n\n${metadata ? `<!-- margin-highlight: ${String(h.id).replace(/[^\w-]/g, '')} -->\n\n` : ''}Color: ${h.color}${h.anchor?.page ? ` · PDF page ${h.anchor.page}` : ''}${h.tags?.length ? ` · Tags: ${h.tags.join(', ')}` : ''}\n\n${h.note ? `${h.note}\n\n` : ''}`).join('')}${includeSource && p.type !== 'note' && p.text ? `## Saved source text\n\n${p.text}\n\n` : ''}`.trim() +
+        `${front}# ${p.title.replace(/[\r\n]/g, ' ')}\n\n${source ? `Source: <${source}>\n\n` : ''}${p.collection ? `Collection: ${p.collection.replace(/[\r\n]/g, ' ')}\n\n` : ''}${p.tags?.length ? `Tags: ${p.tags.join(', ')}\n\n` : ''}${p.summary ? `## Summary\n\n${p.summary}\n\n` : ''}${p.noteLock ? '## Private note\n\n[Locked note]\n\n' : p.note ? `## ${p.type === 'note' ? 'Document' : 'Page notes'}\n\n${p.note}\n\n` : ''}${hs.length ? '## Highlights\n\n' : ''}${hs.map((h, i) => `### ${i + 1}. Highlight\n\n> ${h.noteLock ? '[Locked quote]' : h.text.replace(/\n/g, '\n> ')}\n\n${metadata ? `<!-- margin-highlight: ${String(h.id).replace(/[^\w-]/g, '')} -->\n\n` : ''}Color: ${h.color}${h.anchor?.page ? ` · PDF page ${h.anchor.page}` : ''}${h.tags?.length ? ` · Tags: ${h.tags.join(', ')}` : ''}\n\n${h.noteLock ? '[Locked note]\n\n' : h.note ? `${h.note}\n\n` : ''}`).join('')}${includeSource && p.type !== 'note' && p.text ? `## Saved source text\n\n${p.text}\n\n` : ''}`.trim() +
         '\n'
       );
     })
@@ -66,7 +66,7 @@ export function researchBundle(pages, highlights, options = {}, agent = false) {
           type: p.type,
           collection: p.collection,
           tags: p.tags,
-          note: p.note,
+          note: p.noteLock ? '[Locked note]' : p.note,
           summary: p.summary || '',
           markdown: names.get(p.id),
           ...(options.includeSource ? { text: p.text || '' } : {}),
@@ -74,11 +74,11 @@ export function researchBundle(pages, highlights, options = {}, agent = false) {
             .filter((h) => h.pageId === p.id)
             .map((h) => ({
               id: h.id,
-              text: h.text,
-              note: h.note,
+              text: h.noteLock ? '[Locked quote]' : h.text,
+              note: h.noteLock ? '[Locked note]' : h.note,
               tags: h.tags,
               color: h.color,
-              anchor: h.anchor,
+              anchor: h.noteLock ? {} : h.anchor,
             })),
         })),
       },

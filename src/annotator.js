@@ -68,6 +68,10 @@ export function createAnnotator({
     await refresh();
     const item = data.highlights.find((h) => h.id === id);
     if (!item) throw new Error('This highlight is no longer available on this source.');
+    if (item.noteLock) {
+      onLibrary?.({ privateId: item.id, kind: 'highlights' });
+      return;
+    }
     if (item.anchor.page)
       throw new Error('Location repair currently supports websites and saved articles.');
     cancelRepair();
@@ -301,7 +305,7 @@ export function createAnnotator({
     box.className = 'box editor';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Edit highlight');
-    box.innerHTML = `<div class="row"><strong style="flex:1">Your annotation</strong><button data-close aria-label="Close annotation">×</button></div><div class="quote">${esc(item.text)}</div><div class="row" data-palette></div><label>Note <span class="muted">· Markdown supported</span><textarea data-note placeholder="What makes this worth keeping?">${esc(item.note)}</textarea></label><div class="row tools"><button data-format="**">Bold</button><button data-format="*">Italic</button><button data-format="\n- ">List</button><button data-format="&#96;">Code</button><button type="button" data-dictate class="dictate-btn" title="Voice to text" aria-label="Voice to text">${icon('mic', 13)}</button></div><div class="ai-assist-box"><div class="ai-assist-header" data-ai-toggle role="button" tabindex="0" aria-expanded="false" aria-controls="ai-assist-body">${icon('spark', 13)}<strong style="flex:1;margin-left:5px">AI Assistant</strong><span class="muted" style="font-size:10px">on-device · private</span></div><div id="ai-assist-body" hidden><div class="ai-assist-actions"><button type="button" data-ai="explain" class="ai-action-btn">${icon('spark', 11)} Explain</button><button type="button" data-ai="summary" class="ai-action-btn">${icon('spark', 11)} Summarize</button></div><p class="muted" data-ai-readiness role="status"></p><button type="button" data-ai-stop hidden>Stop generation</button><p class="ai-status" data-ai-status role="status"></p><div data-ai-result hidden><div class="ai-result-box" data-ai-result-text></div><div class="ai-result-actions"><button type="button" data-ai-add-to-note>Add to note</button><button type="button" data-ai-copy>Copy</button></div></div></div></div><div class="row between" style="margin-top:10px"><label style="margin:0">Tags <span class="muted">· separated by commas</span></label><button type="button" data-ai="tags" class="ai-action-btn" style="font-size:11px;padding:3px 8px" title="Suggest tags with on-device AI" aria-label="Suggest tags">${icon('spark', 11)} Auto-tags</button></div><input data-tags type="text" value="${esc(item.tags.join(', '))}" placeholder="research, idea"><div class="row" style="margin-top:12px"><button data-save>Save note</button><button data-library>Library</button><button data-delete class="danger">Delete</button></div>`;
+    box.innerHTML = `<div class="row"><strong style="flex:1">Your annotation</strong><button data-close aria-label="Close annotation">×</button></div><div class="quote">${esc(item.noteLock ? 'Private quote' : item.text)}</div><div class="row" data-palette></div><label>Note <span class="muted">· Markdown supported</span><textarea data-note placeholder="What makes this worth keeping?">${esc(item.note)}</textarea></label><div class="row tools"><button data-format="**">Bold</button><button data-format="*">Italic</button><button data-format="\n- ">List</button><button data-format="&#96;">Code</button><button type="button" data-dictate class="dictate-btn" title="Voice to text" aria-label="Voice to text">${icon('mic', 13)}</button></div><div class="ai-assist-box"><div class="ai-assist-header" data-ai-toggle role="button" tabindex="0" aria-expanded="false" aria-controls="ai-assist-body">${icon('spark', 13)}<strong style="flex:1;margin-left:5px">AI Assistant</strong><span class="muted" style="font-size:10px">on-device · private</span></div><div id="ai-assist-body" hidden><div class="ai-assist-actions"><button type="button" data-ai="explain" class="ai-action-btn">${icon('spark', 11)} Explain</button><button type="button" data-ai="summary" class="ai-action-btn">${icon('spark', 11)} Summarize</button></div><p class="muted" data-ai-readiness role="status"></p><button type="button" data-ai-stop hidden>Stop generation</button><p class="ai-status" data-ai-status role="status"></p><div data-ai-result hidden><div class="ai-result-box" data-ai-result-text></div><div class="ai-result-actions"><button type="button" data-ai-add-to-note>Add to note</button><button type="button" data-ai-copy>Copy</button></div></div></div></div><div class="row between" style="margin-top:10px"><label style="margin:0">Tags <span class="muted">· separated by commas</span></label><button type="button" data-ai="tags" class="ai-action-btn" style="font-size:11px;padding:3px 8px" title="Suggest tags with on-device AI" aria-label="Suggest tags">${icon('spark', 11)} Auto-tags</button></div><input data-tags type="text" value="${esc(item.tags.join(', '))}" placeholder="research, idea"><div class="row" style="margin-top:12px"><button data-save>Save note</button><button data-library>Library</button><button data-delete class="danger">Delete</button></div>`;
     let chosen = item.color;
     palette(box.querySelector('[data-palette]'), chosen, async (c) => {
       chosen = c;
@@ -316,8 +320,21 @@ export function createAnnotator({
     const editorBox = box;
     const field = editorBox.querySelector('[data-note]');
     field.value = item.note || '';
+    if (item.noteLock) {
+      field.disabled = true;
+      field.placeholder = 'Locked note. Open the library to unlock it with your master password.';
+      const privacy = doc.createElement('div');
+      privacy.className = 'row';
+      privacy.innerHTML = `${icon('lock', 16)}<strong>Private note</strong><button type="button" data-private-library>Unlock in library</button>`;
+      privacy.querySelector('button').onclick = () =>
+        onLibrary?.({ privateId: item.id, kind: 'highlights' });
+      field.closest('label').before(privacy);
+      editorBox.querySelectorAll('[data-format]').forEach((button) => {
+        button.disabled = true;
+      });
+    }
     let draftToken;
-    if (onNoteDraft) {
+    if (onNoteDraft && !item.noteLock) {
       const prompt = doc.createElement('div');
       prompt.className = 'tools';
       prompt.hidden = true;
@@ -364,7 +381,7 @@ export function createAnnotator({
         })
         .catch(error);
     }
-    if (onProofread) {
+    if (onProofread && !item.noteLock) {
       const dispose = addProofreading(field, editorBox, { checkDraft: onProofread, compact: true });
       const observer = new win.ResizeObserver(() => position(editorBox, x, y));
       observer.observe(editorBox);
@@ -384,6 +401,7 @@ export function createAnnotator({
         }),
     );
     const dictateBtn = box.querySelector('[data-dictate]');
+    if (item.noteLock) dictateBtn.disabled = true;
     const speechSupported = !!(win.SpeechRecognition || win.webkitSpeechRecognition);
     if (!speechSupported) {
       dictateBtn.title =
@@ -551,10 +569,10 @@ export function createAnnotator({
         signal.throwIfAborted();
 
         const res = onAI
-          ? await onAI(kind, item.text, signal)
+          ? await onAI(kind, item.noteLock ? '' : item.text, signal)
           : await localAI(
               kind,
-              item.text,
+              item.noteLock ? '' : item.text,
               '',
               (s) => {
                 if (!signal.aborted && aiStatus && s) aiStatus.textContent = s;
@@ -600,7 +618,7 @@ export function createAnnotator({
           if (aiResultBox) aiResultBox.hidden = false;
           box
             .querySelectorAll('[data-ai-add-to-note], [data-ai-copy]')
-            .forEach((b) => (b.disabled = !currentAIResult));
+            .forEach((b) => (b.disabled = !currentAIResult || !!item.noteLock));
         }
         if (aiStatus) aiStatus.textContent = '';
 
@@ -630,6 +648,10 @@ export function createAnnotator({
     const aiCopy = box.querySelector('[data-ai-copy]');
     if (aiAddToNote) {
       aiAddToNote.onclick = () => {
+        if (item.noteLock) {
+          toast('Open the locked note in the library to edit it.');
+          return;
+        }
         if (!currentAIResult) return;
         field.value = field.value.trim() ? field.value + '\n\n' + currentAIResult : currentAIResult;
         field.dispatchEvent(new win.Event('input', { bubbles: true }));
@@ -654,7 +676,7 @@ export function createAnnotator({
         await dictation.stop().catch(() => {});
       }
       const patch = {
-        note: field.value,
+        ...(item.noteLock ? {} : { note: field.value }),
         tags: box.querySelector('[data-tags]').value,
         color: chosen,
       };
@@ -800,6 +822,10 @@ export function createAnnotator({
   observer.observe(root, { childList: true, characterData: true, subtree: true });
   refresh().catch(error);
   return {
+    annotationDraft() {
+      const field = box?.querySelector('[data-note]');
+      return field && !field.disabled ? field.value : '';
+    },
     refresh,
     toast,
     startRepair,
@@ -816,6 +842,10 @@ export function createAnnotator({
     focus(id) {
       clearTimeout(focusTimer);
       const h = data.highlights.find((h) => h.id === id);
+      if (h?.noteLock) {
+        onLibrary?.({ privateId: h.id, kind: 'highlights' });
+        return;
+      }
       const range = h && locateAnchor(root, h.anchor);
       if (range) {
         range.startContainer.parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' });

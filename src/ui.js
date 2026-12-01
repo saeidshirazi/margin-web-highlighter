@@ -6,6 +6,8 @@ const paths = {
   logo: 'M5 3h10l4 4v14H5z M9 9h6 M9 13h6 M9 17h3',
   book: 'M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4z M13 7a3 3 0 0 1 3-3h4v15h-4a4 4 0 0 0-3 2',
   search: 'm21 21-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+  lock: 'M6 10h12v11H6z M8 10V6a4 4 0 0 1 8 0v4',
+  unlock: 'M6 10h12v11H6z M8 10V6a4 4 0 0 1 7-2',
   bookmark: 'M6 3h12v18l-6-4-6 4z',
   folder: 'M3 6h7l2 3h9v11H3z',
   tag: 'M3 3h8l10 10-8 8L3 11z M7 7h.01',

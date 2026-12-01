@@ -1,3 +1,4 @@
+import { openPrivateNote } from './note-vault-ui.js';
 import { showAIReadiness } from './ai-readiness-ui.js';
 import { api } from './api.js';
 import { localAI, hasLocalAI } from './ai.js';
@@ -5,6 +6,14 @@ import { explanationSource, keyPoints } from './key-points.js';
 import { dialog, esc, toast } from './ui.js';
 
 export function openResearchTool(kind, page, highlight, refresh) {
+  if (highlight?.noteLock || page.noteLock)
+    return openPrivateNote(
+      highlight?.noteLock ? 'highlights' : 'pages',
+      highlight?.noteLock ? highlight.id : page.id,
+      refresh,
+    ).catch((error) => {
+      if (error.name !== 'AbortError') toast(error.message);
+    });
   const explain = kind === 'explain';
   const source = highlight?.text || page.text || page.note || '';
   if (!source.trim()) {

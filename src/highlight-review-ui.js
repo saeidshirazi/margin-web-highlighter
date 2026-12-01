@@ -1,3 +1,5 @@
+import { privateNotePlaceholder } from './note-privacy-view.js';
+import { bindNoteProtection, openPrivateNote } from './note-vault-ui.js';
 import { highlightReviewHistory, reviewHighlight } from './db.js';
 import { neglectedHighlights } from './research-assistant.js';
 import { dialog, esc, field, toast } from './ui.js';
@@ -29,13 +31,14 @@ export async function openHighlightReview(state, openSource, refresh) {
         .slice(offset, offset + 20)
         .map(
           (h) =>
-            `<article class="annotation"><h3>${esc(pages.get(h.pageId).title)}</h3><blockquote>${esc(h.text)}</blockquote><div class="row wrap"><button type="button" data-review-open="${esc(h.id)}">Annotate</button>${archived ? `<button type="button" data-review-restore="${esc(h.id)}">Restore to review</button>` : `<button type="button" data-review-done="${esc(h.id)}">Mark reviewed</button><button type="button" data-review-card="${esc(h.id)}">Create flashcard</button><button type="button" data-review-archive="${esc(h.id)}">Archive from review</button>`}</div></article>`,
+            `<article class="annotation"><h3>${esc(pages.get(h.pageId).title)}</h3>${h.noteLock ? privateNotePlaceholder(h, 'highlights') : `<blockquote>${esc(h.text)}</blockquote>`}<div class="row wrap"><button type="button" data-review-open="${esc(h.id)}">Annotate</button>${archived ? `<button type="button" data-review-restore="${esc(h.id)}">Restore to review</button>` : `<button type="button" data-review-done="${esc(h.id)}">Mark reviewed</button><button type="button" data-review-card="${esc(h.id)}">Create flashcard</button><button type="button" data-review-archive="${esc(h.id)}">Archive from review</button>`}</div></article>`,
         )
         .join('') +
       (items.length > 20
         ? `<div class="row"><button type="button" data-review-previous ${offset === 0 ? 'disabled' : ''}>Previous</button><span>${offset + 1}-${Math.min(offset + 20, items.length)} of ${items.length}</span><button type="button" data-review-next ${offset + 20 >= items.length ? 'disabled' : ''}>Next</button></div>`
         : '');
-    for (const button of list.querySelectorAll('button'))
+    bindNoteProtection(list, refresh);
+    for (const button of list.querySelectorAll('button:not([data-open-private])'))
       button.onclick = async () => {
         if (button.hasAttribute('data-review-previous')) {
           offset -= 20;
@@ -49,6 +52,14 @@ export async function openHighlightReview(state, openSource, refresh) {
         }
         const [key, id] = Object.entries(button.dataset)[0];
         const h = state.highlights.find((h) => h.id === id);
+        if (h?.noteLock && ['reviewOpen', 'reviewCard'].includes(key)) {
+          try {
+            await openPrivateNote('highlights', h.id, refresh);
+          } catch (error) {
+            if (error.name !== 'AbortError') toast(error.message);
+          }
+          return;
+        }
         if (key === 'reviewOpen') {
           modal.close();
           Promise.resolve(openSource({ page: pages.get(h.pageId), highlight: h })).catch((error) =>

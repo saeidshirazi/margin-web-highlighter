@@ -83,3 +83,13 @@ Core browser regression suites, native synthetic-audio tests, backup/restore, PD
 - Review highlights surfaces passages not edited or explicitly reviewed for seven days. Mark reviewed, annotate, create flashcards, or archive from the review queue. Show archived restores queue entries. Longer queues have Previous/Next controls. Review history and queue archives are browser-local and excluded from sync and full backups; original highlights remain in both.
 
 Automated checks: `npm test`, `npm run test:ai`, and `npm run test:research-assistant`. AI UI checks use deterministic native API doubles; actual model quality and download behavior require a compatible device.
+
+## Private notes and highlights (0.9.22)
+
+Use **Lock note** on a page note or highlight, or **Add to library -> New private note**. One master password protects your vault. Each opening asks for it again. The library, side panel, Reader, Quick note and Flashcards use the same locked placeholders and direct unlock actions.
+
+Saved highlight quotes, annotations, anchors, repair history and linked flashcard text are encrypted together. Private content is excluded from search, AI, ordinary clipboard actions and plaintext exports. Full JSON backups and sync keep it encrypted. Closing the private editor, leaving its tab, five idle minutes or **Lock now** clears its access. Save edits before leaving the tab.
+
+Source titles, tags, original websites/files, attachments, unrelated cards and independently made older copies remain outside protection. There is no password reset that can recover encrypted content. Update all synced installations to 0.9.22 or later. Enter the password once to encrypt older private quotes before backing up or syncing.
+
+See [private-note protection and limits](docs/PRIVATE-NOTES.md). Run `npm run test:private-notes` for real Web Crypto and cross-view password checks.

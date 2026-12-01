@@ -124,6 +124,7 @@ export function paintHighlights(root, highlights, onClick) {
   const sheets = [];
   const missed = [];
   for (const h of highlights) {
+    if (h.noteLock) continue;
     const range = locateAnchor(root, h.anchor, index);
     if (!range) {
       missed.push(h.id);

@@ -1,6 +1,21 @@
+import {
+  extensionContext,
+  isInvalidatedContextError,
+  updatedContextError,
+} from './extension-context.js';
 import { extension } from './platform.js';
 export async function api(type, payload = {}) {
-  const response = await extension.runtime.sendMessage({ type, payload });
+  if (!extensionContext.check()) throw updatedContextError();
+  let response;
+  try {
+    response = await extension.runtime.sendMessage({ type, payload });
+  } catch (error) {
+    if (isInvalidatedContextError(error) || !extensionContext.check()) {
+      extensionContext.invalidate();
+      throw updatedContextError();
+    }
+    throw error;
+  }
   if (!response?.ok)
     throw new Error(
       response?.error === 'Unknown request'

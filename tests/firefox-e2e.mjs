@@ -767,6 +767,56 @@ try {
   await click('[data-view=settings]');
   await screenshot('settings.png');
   pass('responsive library, settings, browser OAuth redirect and offline data persistence');
+  await driver.get(base + 'library.html');
+  const privatePage = await api('save-page', {
+    url: 'local://note/firefox-private',
+    title: 'Firefox private',
+    type: 'note',
+    note: 'FIREFOX-PRIVATE-SECRET',
+  });
+  await driver.get(base + 'library.html#page=' + privatePage.id);
+  await driver.navigate().refresh();
+  await click('[data-protect-note="' + privatePage.id + '"]');
+  await fill('dialog[open] [name=password]', 'a unique Firefox master passphrase');
+  await fill('dialog[open] [name=confirm]', 'a unique Firefox master passphrase');
+  await click('dialog[open] [type=submit]');
+  await poll(
+    async () => !!(await api('snapshot')).pages.find((p) => p.id === privatePage.id)?.noteLock,
+    'Private note encrypted in Firefox',
+  );
+  assert.ok(!JSON.stringify(await api('backup')).includes('FIREFOX-PRIVATE-SECRET'));
+  await click('[data-action=lock-private-notes]');
+  await click('[data-protect-note="' + privatePage.id + '"]');
+  await fill('dialog[open] [name=password]', 'wrong password');
+  await click('dialog[open] [type=submit]');
+  await poll(
+    async () => (await text('[data-dialog-error]')).includes('Incorrect master password'),
+    'Wrong master password rejected',
+  );
+  await fill('dialog[open] [name=password]', 'a unique Firefox master passphrase');
+  await click('dialog[open] [type=submit]');
+  await poll(
+    async () =>
+      (await element('textarea[name=privateText]'))
+        .getAttribute('value')
+        .then((value) => value === 'FIREFOX-PRIVATE-SECRET'),
+    'Private note decrypted in Firefox',
+  );
+  await fill('textarea[name=privateText]', 'FIREFOX-PRIVATE-EDITED');
+  await click('dialog[open] [type=submit]');
+  await poll(
+    async () => (await driver.findElements(By.css('dialog[open]'))).length === 0,
+    'Encrypted edit completed',
+  );
+  assert.ok(!JSON.stringify(await api('backup')).includes('FIREFOX-PRIVATE-EDITED'));
+  await driver.navigate().refresh();
+  await click('[data-protect-note="' + privatePage.id + '"]');
+  await element('dialog[open] input[type=password]');
+  await click('dialog[open] [data-close]');
+  pass(
+    'real WebCrypto note encryption, password rejection, encrypted edits, backups and locked reload',
+  );
+
   await driver.setContext('chrome');
   const messages = await driver.executeScript(
     (base) =>
