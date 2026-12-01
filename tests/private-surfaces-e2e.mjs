@@ -38,6 +38,9 @@ try {
       },
       { type, payload },
     );
+  await library.locator('#search').fill('No private items have been created yet');
+  await expect(library.locator('[data-private-search-hint]')).toHaveCount(0);
+  await library.locator('#search').fill('');
   const password = 'a master password for all privacy surfaces';
   const source = await api('save-page', {
     url,
@@ -150,10 +153,32 @@ try {
     let auth = page.getByRole('dialog', { name: 'Unlock private notes', exact: true });
     await expect(auth).toBeVisible();
     await auth.getByLabel('Master password', { exact: true }).fill('wrong password');
+    await auth.getByRole('button', { name: 'Show master password', exact: true }).click();
+    await expect(auth.getByLabel('Master password', { exact: true })).toHaveAttribute(
+      'type',
+      'text',
+    );
     await auth.getByRole('button', { name: 'Unlock', exact: true }).click();
     await expect(auth.locator('[data-dialog-error]')).toContainText('Incorrect master password');
+    await expect(auth.getByLabel('Master password', { exact: true })).toHaveAttribute(
+      'type',
+      'password',
+    );
+    await expect(auth.getByLabel('Master password', { exact: true })).toHaveValue('');
     await expect(page.getByRole('dialog', { name: 'Private note', exact: true })).toHaveCount(0);
+    await auth.getByLabel('Master password', { exact: true }).fill(password);
+    await auth.getByRole('button', { name: 'Show master password', exact: true }).click();
+    const revealedField = await auth.getByLabel('Master password', { exact: true }).elementHandle();
     await auth.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.deepEqual(
+      await revealedField.evaluate((input) => ({
+        value: input.value,
+        defaultValue: input.defaultValue,
+        type: input.type,
+      })),
+      { value: '', defaultValue: '', type: 'password' },
+    );
+    await revealedField.dispose();
     await trigger();
     const editor = await authenticate(page);
     await expect(editor.getByLabel('Private note text')).toHaveValue(expected);
@@ -167,6 +192,16 @@ try {
   };
   await library.goto(base + 'library.html');
   await library.reload();
+  await library.locator('#search').fill('PRIVATE-ANNOTATION-CONTENT');
+  await expect(library.locator('.page-card')).toHaveCount(0);
+  await expect(library.locator('[data-private-search-hint]')).toHaveText(
+    "Private text isn't searched. Try its title or tags.",
+  );
+  await library.locator('#search').fill('Private highlight source');
+  await expect(library.locator('.page-card')).toHaveCount(1);
+  await expect(library.locator('[data-private-search-hint]')).toHaveCount(0);
+  await library.locator('#search').fill('');
+  await expect(library.locator('[data-private-search-hint]')).toHaveCount(0);
   const quoteCard = library
     .locator('.page-card')
     .filter({ has: library.locator(`[data-page="${quoteOnlyPage.id}"]`) });
@@ -188,6 +223,12 @@ try {
     'PRIVATE-STANDALONE',
   );
   await library.locator('[data-view=highlights]').click();
+  await library.locator('#search').fill('PRIVATE-ANNOTATION-CONTENT');
+  await expect(library.locator('.library-highlight')).toHaveCount(0);
+  await expect(library.locator('[data-private-search-hint]')).toBeVisible();
+  await library.locator('#search').fill('');
+  await expect(library.locator('[data-private-search-hint]')).toHaveCount(0);
+
   await exercise(
     library,
     () => library.locator(`[data-open-highlight="${h.id}"]`).click(),

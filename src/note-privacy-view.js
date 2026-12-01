@@ -18,3 +18,13 @@ export function noteCardPrivacyButton(record, highlights = []) {
 export function privateNotePlaceholder(record, kind, compact = false) {
   return `<div class="private-note-placeholder ${compact ? 'is-compact' : ''}" data-private-placeholder="${esc(record.id)}"><div class="private-note-heading">${icon('lock', 18)}<strong>${kind === 'highlights' ? 'Private highlight' : 'Private note'}</strong><span class="private-note-badge">Locked</span></div><div class="private-note-mask" aria-hidden="true"><i></i><i></i><i></i></div>${compact ? `<span class="small muted">${kind === 'highlights' ? 'Quote and annotation hidden' : 'Text hidden until you unlock'}</span>` : `<p>Protected with your master password.</p><button type="button" class="primary" data-open-private="${esc(record.id)}" data-note-kind="${kind}">${icon('unlock', 15)} Unlock to read</button>`}</div>`;
 }
+
+export function privateSearchHint(state, query, resultCount) {
+  if (
+    resultCount ||
+    !String(query || '').trim() ||
+    ![...state.pages, ...state.highlights].some((record) => record.noteLock)
+  )
+    return '';
+  return `<p class="private-search-hint" data-private-search-hint>${icon('lock', 15)}<span>Private text isn't searched. Try its title or tags.</span></p>`;
+}

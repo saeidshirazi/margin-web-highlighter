@@ -71,6 +71,27 @@ try {
   await library.locator(`[data-note-privacy="${page.id}"]`).click();
   let prompt = library.getByRole('dialog', { name: 'Set up private notes' });
   await prompt.getByLabel('Master password', { exact: true }).fill(password);
+  const master = prompt.getByLabel('Master password', { exact: true });
+  await prompt.getByRole('button', { name: 'Show master password', exact: true }).click();
+  await expect(master).toHaveAttribute('type', 'text');
+  await expect(prompt.getByLabel('Confirm master password', { exact: true })).toHaveAttribute(
+    'type',
+    'password',
+  );
+  await prompt.getByRole('button', { name: 'Hide master password', exact: true }).press('Space');
+  await expect(master).toHaveAttribute('type', 'password');
+  await expect(master).toHaveValue(password);
+  await library.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    prompt.getByRole('button', { name: 'Show master password', exact: true }),
+  ).toBeVisible();
+  assert.equal(
+    await library.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+  );
+  await library.screenshot({ path: path.join(results, 'password-controls-mobile.png') });
+  await library.setViewportSize({ width: 1280, height: 720 });
+
   await prompt.getByLabel('Confirm master password', { exact: true }).fill(password);
   await prompt.getByRole('button', { name: 'Create master password' }).click();
   await expect
@@ -183,8 +204,14 @@ try {
   await authenticate(password);
   let editor = library.getByRole('dialog', { name: 'Private note', exact: true });
   await expect(editor.getByLabel('Private note text')).toHaveValue('PRIVATE-ORIGINAL');
+  await expect(editor.locator('[data-private-save-state]')).toHaveText('No unsaved changes');
   await editor.getByLabel('Private note text').fill('PRIVATE-EDITED');
-  await editor.getByRole('button', { name: 'Save encrypted note' }).click();
+  await expect(editor.locator('[data-private-save-state]')).toHaveText('Unsaved changes');
+  await library.screenshot({ path: path.join(results, 'private-unsaved-changes.png') });
+  await editor.getByLabel('Private note text').fill('PRIVATE-ORIGINAL');
+  await expect(editor.locator('[data-private-save-state]')).toHaveText('No unsaved changes');
+  await editor.getByLabel('Private note text').fill('PRIVATE-EDITED');
+  await editor.getByRole('button', { name: 'Save & lock' }).click();
   await expect(editor).toHaveCount(0);
   backup = await api('backup');
   assert.ok(!JSON.stringify(backup).includes('PRIVATE-EDITED'));
@@ -284,11 +311,13 @@ try {
   await library.getByRole('button', { name: 'New private note', exact: true }).click();
   await authenticate(newPassword);
   const fresh = library.getByRole('dialog', { name: 'New private note', exact: true });
+  await expect(fresh.locator('[data-private-save-state]')).toHaveText('Not saved yet');
   await fresh
     .getByLabel('Title (visible without password)', { exact: true })
     .fill('Private from first save');
   await fresh.getByLabel('Private note text', { exact: true }).fill('PRIVATE-FIRST-SAVE');
-  await fresh.getByRole('button', { name: 'Save encrypted note' }).click();
+  await expect(fresh.locator('[data-private-save-state]')).toHaveText('Unsaved changes');
+  await fresh.getByRole('button', { name: 'Save & lock' }).click();
   await expect(fresh).toHaveCount(0);
   state = await api('snapshot');
   const newNote = state.pages.find((p) => p.title === 'Private from first save');

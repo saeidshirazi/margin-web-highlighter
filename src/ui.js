@@ -1,3 +1,4 @@
+import { enhancePasswordFields } from './password-controls.js';
 import { escapeHtml as esc } from './core.js';
 import { logoSVG } from './brand.js';
 import { enhanceNotes } from './note-tools.js';
@@ -60,6 +61,7 @@ export function dialog({ title, body, submit = 'Save', onSubmit, recordingTarget
   el.setAttribute('aria-labelledby', titleId);
   el.innerHTML = `<form><div class="modal-head"><h2 id="${titleId}">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div><div class="modal-body">${body}</div><div class="modal-foot"><button type="button" data-close>Cancel</button><button class="primary" type="submit">${esc(submit)}</button></div></form>`;
   document.body.append(el);
+  enhancePasswordFields(el);
   el.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => el.close()));
   el.onclose = () => el.remove();
   el.querySelector('form').onsubmit = async (e) => {

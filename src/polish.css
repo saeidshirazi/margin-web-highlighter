@@ -935,3 +935,40 @@
   border-radius: 8px;
   margin-bottom: 12px;
 }
+.password-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.password-control input {
+  flex: 1;
+  min-width: 0;
+}
+.password-control .password-toggle {
+  flex-shrink: 0;
+  min-width: 60px;
+}
+.private-save-state {
+  padding: 8px 10px;
+  border-inline-start: 3px solid transparent;
+  margin: 8px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.private-save-state[data-dirty='true'] {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--tint);
+  color: var(--ink);
+}
+.private-search-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.private-search-hint svg {
+  flex-shrink: 0;
+}

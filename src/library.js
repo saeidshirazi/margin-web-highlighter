@@ -1,4 +1,8 @@
-import { privateNotePlaceholder, noteCardPrivacyButton } from './note-privacy-view.js';
+import {
+  privateNotePlaceholder,
+  noteCardPrivacyButton,
+  privateSearchHint,
+} from './note-privacy-view.js';
 import {
   noteProtectionButton,
   bindNoteProtection,
@@ -159,6 +163,9 @@ function renderContent() {
     bookmarked: view === 'bookmarks',
   });
   content.innerHTML = `<div class="page-heading"><span class="eyebrow">Your personal reading space</span><h1>${esc(filters.collection || (filters.unfiled ? 'Unfiled sources' : view === 'bookmarks' ? 'Saved for later' : 'Keep what stays with you.'))}</h1><p class="heading-description">${filters.collection ? 'Includes sources in this collection and its subcollections.' : filters.unfiled ? 'Sources without collection labels. Your notes and highlights are kept.' : 'Your highlights, notes, and sources. Connected by curiosity. Kept on your device.'}</p><div class="library-metrics"><div><span>${icon('book', 19)}</span><strong>${state.pages.length}</strong><small>Saved documents</small></div><div><span>${icon('tag', 19)}</span><strong>${state.highlights.length}</strong><small>Highlights collected</small></div><div><span>${icon('folder', 19)}</span><strong>${collectionTree(state.pages).length}</strong><small>Collections</small></div><div><span>${icon('flash', 19)}</span><strong>${state.cards.filter((c) => c.dueAt <= Date.now()).length}</strong><small>Cards to review</small></div></div></div><section class="transfer-strip"><div><span class="eyebrow">From reading to doing</span><strong>Take your ideas to the next step.</strong></div><div class="row wrap">${action('export-notion', 'Notion', 'external')}${action('export-markdown', 'Markdown', 'file')}${action('export-agent', 'For AI agents', 'flash')}${action('import-markdown', 'Import .md', 'plus', 'ghost')}${action('voice-note', 'Voice note', 'mic')}</div></section>${libraryToolbar()}<div class="row wrap" style="margin-bottom:16px">${action('research-brief', 'Draft research brief', 'file')}</div>${selected.size ? `<div class="hint row" style="margin:0 0 20px"><strong>${selected.size} selected</strong>${action('move', 'Move to collection', 'folder')}${action('export', 'Export selected', 'arrow')}${action('delete-selected', 'Delete', 'trash', 'danger')}</div>` : ''}<div class="view-controls" aria-label="Library layout"><button data-layout="grid" aria-label="Grid view" aria-pressed="${state.settings.libraryLayout !== 'list'}">${icon('grid', 16)}</button><button data-layout="list" aria-label="List view" aria-pressed="${state.settings.libraryLayout === 'list'}">${icon('book', 16)}</button><span class="muted small">${pages.length} shown</span></div><div class="grid ${state.settings.libraryLayout === 'list' ? 'is-list' : ''}">${pages.map(card).join('')}</div>${pages.length ? '' : `<div class="empty"><div class="illustration">${icon('book', 34)}</div><h2>${state.pages.length ? 'No pages match these filters' : 'Your next great idea starts here.'}</h2><p>${state.pages.length ? 'Try another search, tag, or color. Your saved pages are still here.' : 'Select text on any website and choose a color. Your highlights, notes, and pages will be waiting right here.'}</p><div class="row">${action(state.pages.length ? 'clear' : 'guide', state.pages.length ? 'Clear filters' : 'How to highlight', 'book', 'primary')}${action('pdf', 'Open a PDF', 'file')}</div></div>`}<div class="hint">${icon('bookmark', 19)}<span><strong>A small habit, a growing library.</strong> Select a passage, choose a color, and make it yours. <span class="key">Alt S</span> highlights instantly.</span></div>`;
+  content
+    .querySelector('.empty')
+    ?.insertAdjacentHTML('beforeend', privateSearchHint(state, filters.query, pages.length));
   bindLibraryFilters(content);
   bindNoteProtection(content, refresh);
   content.querySelectorAll('[data-page]').forEach((b) => {
@@ -259,6 +266,9 @@ function renderHighlights(content) {
           .join('')
       : `<div class="empty"><h2>${state.highlights.length ? 'No highlights match these filters' : 'No highlights yet'}</h2><p>${state.highlights.length ? 'Try another search or clear the filters.' : 'Select a passage on a web page or PDF to save your first highlight.'}</p></div>`
   }`;
+  content
+    .querySelector('.empty')
+    ?.insertAdjacentHTML('beforeend', privateSearchHint(state, filters.query, matches.length));
   bindLibraryFilters(content);
   content.querySelector('#highlight-collection').onchange = (event) => {
     const value = event.target.value;

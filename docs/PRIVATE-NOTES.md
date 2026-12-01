@@ -6,13 +6,13 @@ Lock a page note, standalone note or saved highlight with one master password. L
 
 1. Choose **Lock note** beside a note or highlight. Set a master passphrase of at least 12 characters the first time. For a new sensitive note, choose **Add to library -> New private note** to encrypt it before its first save.
 2. Locked cards and panels show a closed padlock, **Private note** or **Private highlight**, and decorative blurred lines. No private text is placed behind the blur.
-3. Click the standalone note card, **Unlock note**, or **Unlock to read**. Enter the master password. Each opening requires it, including immediately after closing another private editor.
-4. Read or edit in the private editor. **Save encrypted note** keeps it protected. Save before switching tabs: unsaved private edits are cleared when the editor locks.
+3. Click the standalone note card, **Unlock note**, or **Unlock to read**. Enter the master password. Use Show/Hide to check a passphrase while typing; it is hidden again on submission and cleared when the prompt closes. Each opening requires the password, including immediately after closing another private editor.
+4. Read or edit in the private editor. **Save & lock** encrypts the changes and closes the editor. An unsaved-changes indicator follows edits, and a new note is marked as not saved yet. Save before switching tabs: unsaved private edits are cleared when the editor locks.
 5. **Lock now**, closing the editor, leaving its tab, five idle minutes, or reloading the extension clears the editor's key access. **Remove password protection** is an explicit action inside the authenticated editor; it restores the quote, annotation, anchor and linked cards to ordinary storage.
 
 The same controls work in All pages, Highlights, source details, the side panel, the Reader, Quick note and Flashcards. From a website or PDF, opening a private highlight takes you to that exact note's password prompt in the trusted library. Passwords are never requested by a website overlay.
 
-Private data stays out of search, AI prompts, ordinary clipboard actions and plaintext exports. Linked private cards open through the parent private highlight. Private highlights are not painted on source pages while locked because their saved positions are encrypted too.
+When a search returns no results and the library has protected content, a hint explains that private text is not searched and suggests its title or tags. Private data stays out of search, AI prompts, ordinary clipboard actions and plaintext exports. Linked private cards open through the parent private highlight. Private highlights are not painted on source pages while locked because their saved positions are encrypted too.
 
 ## Updating older private annotations
 

@@ -1,3 +1,5 @@
+import { resetPasswordFields } from './password-controls.js';
+import { trackPrivateEdits } from './private-editor-state.js';
 import { extensionContext } from './extension-context.js';
 import { extension } from './platform.js';
 import { api } from './api.js';
@@ -81,6 +83,7 @@ const cached = (vault) => {
 const passwordField = (label, name, current = false) =>
   `<label class="field">${label}<input type="password" name="${name}" required autocomplete="${current ? 'current-password' : 'new-password'}" ${current ? '' : 'minlength="12"'} maxlength="1024"></label>`;
 function clearPrivateFields(modal) {
+  resetPasswordFields(modal, { clear: true });
   modal.querySelectorAll('[data-private-quote], [data-private-cards]').forEach((node) => {
     node.textContent = '';
   });
@@ -93,9 +96,7 @@ function clearPrivateFields(modal) {
 }
 function wipePasswordFormOnLock(modal) {
   const wipe = () => {
-    modal.querySelectorAll('input[type=password]').forEach((input) => {
-      input.value = '';
-    });
+    resetPasswordFields(modal, { clear: true });
     if (modal.open) modal.close();
   };
   window.addEventListener('margin-vault-locked', wipe);
@@ -103,9 +104,7 @@ function wipePasswordFormOnLock(modal) {
     'close',
     () => {
       window.removeEventListener('margin-vault-locked', wipe);
-      modal.querySelectorAll('input[type=password]').forEach((input) => {
-        input.value = '';
-      });
+      resetPasswordFields(modal, { clear: true });
     },
     { once: true },
   );
@@ -253,28 +252,35 @@ export async function openNewPrivateNote(refresh, collection = '') {
   const url = 'local://note/' + crypto.randomUUID();
   const modal = dialog({
     title: 'New private note',
-    submit: 'Save encrypted note',
+    submit: 'Save & lock',
     body: '<label class="field">Title (visible without password)<input name="privateTitle" maxlength="2000" required></label><label class="field">Private note text<textarea name="privateText" rows="12" dir="auto"></textarea></label><p class="muted small">The text is encrypted before its first save. The title and collection stay visible. Save before leaving this tab. Unsaved text is cleared when the editor locks.</p>',
     onSubmit: async (form) => {
       if (!cached(vault)) throw new Error('Private notes locked. Unlock them again.');
-      const text = String(form.get('privateText'));
-      const noteLock = await encryptNote(
-        JSON.stringify({ note: text, text, article: '', summary: '', transcript: [] }),
-        vault,
-        key,
-      );
-      if (!cached(vault)) throw new Error('Private notes locked. Unlock them again.');
-      await api('create-protected-note', {
-        url,
-        title: form.get('privateTitle'),
-        collection,
-        noteLock,
-      });
-      await Promise.resolve()
-        .then(refresh)
-        .catch(() => toast('Private note saved. Reopen the library to refresh.'));
+      edits.setSaving(true);
+      try {
+        const text = String(form.get('privateText'));
+        const noteLock = await encryptNote(
+          JSON.stringify({ note: text, text, article: '', summary: '', transcript: [] }),
+          vault,
+          key,
+        );
+        if (!cached(vault)) throw new Error('Private notes locked. Unlock them again.');
+        await api('create-protected-note', {
+          url,
+          title: form.get('privateTitle'),
+          collection,
+          noteLock,
+        });
+        edits.markSaved();
+        await Promise.resolve()
+          .then(refresh)
+          .catch(() => toast('Private note saved. Reopen the library to refresh.'));
+      } finally {
+        edits.setSaving(false);
+      }
     },
   });
+  const edits = trackPrivateEdits(modal, { isNew: true, names: ['privateTitle', 'privateText'] });
   const wipe = () => {
     clearPrivateFields(modal);
     if (modal.open) modal.close();
@@ -334,11 +340,12 @@ export async function openPrivateNote(kind, id, refresh) {
   let saving = false;
   const modal = dialog({
     title: 'Private note',
-    submit: 'Save encrypted note',
+    submit: 'Save & lock',
     body: `<div class="private-editor-state">${icon('unlock', 18)}<strong>Unlocked for editing</strong><span class="muted small">Still encrypted when saved</span></div><p class="muted small">This text is unlocked only in this editor. Saves, backups and sync keep it encrypted. Save edits before leaving this tab: unsaved changes are cleared when it locks.</p>${kind === 'highlights' ? '<section class="private-quote"><strong>Private quote</strong><blockquote data-private-quote dir="auto"></blockquote><div data-private-cards></div></section>' : ''}<label class="field">Private note text<textarea name="privateText" rows="12" dir="auto"></textarea></label><div class="row wrap"><button type="button" data-private-lock>Lock now</button><button type="button" data-remove-protection>Remove password protection</button></div>`,
     onSubmit: async (form) => {
       if (!cached(vault)) throw new Error('Private notes locked. Unlock them again.');
       saving = true;
+      edits.setSaving(true);
       try {
         fields.note = String(form.get('privateText'));
         if (data.record.type === 'note')
@@ -358,16 +365,19 @@ export async function openPrivateNote(kind, id, refresh) {
           noteLock,
           cacheLocks,
         });
+        edits.markSaved();
         await Promise.resolve()
           .then(refresh)
           .catch(() => toast('Encrypted note saved. Reopen the library to refresh.'));
       } finally {
         saving = false;
+        edits.setSaving(false);
       }
     },
   });
   modal.querySelector('textarea').value =
     fields.note || (kind === 'pages' ? fields.text : '') || '';
+  const edits = trackPrivateEdits(modal);
   if (kind === 'highlights') {
     modal.querySelector('[data-private-quote]').textContent = fields.text || '';
     for (const card of fields.cards || []) {

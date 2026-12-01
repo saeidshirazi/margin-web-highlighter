@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.24
+
+- Rename the private editor's save action to Save & lock, matching its encrypted-save and close behavior.
+- Show unsaved changes in existing private notes and mark new notes as not saved yet. Editing is paused during an encrypted save so later typing cannot be lost when the editor closes.
+- Add keyboard-accessible Show/Hide controls to password fields. Submission hides revealed passwords, and closing or locking clears them regardless of visibility.
+- Explain that private text is excluded from search when a query returns no pages or highlights. The hint suggests searching by title or tags and appears only when the library contains protected records.
+
 ## 0.9.23
 
 - Update the extension's display name to Margin — Private Highlights & Notes.
