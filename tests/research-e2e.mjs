@@ -416,10 +416,10 @@ try {
   await library.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.equal((await api('snapshot')).pages.length, 2);
   await choose(encrypted);
-  await library.getByLabel('Backup password').fill('wrong');
+  await library.getByLabel('Backup password', { exact: true }).fill('wrong');
   await library.getByRole('button', { name: 'Unlock and preview' }).click();
   await expect(library.getByRole('alert')).toContainText('Wrong password');
-  await library.getByLabel('Backup password').fill('test-password');
+  await library.getByLabel('Backup password', { exact: true }).fill('test-password');
   await library.getByRole('button', { name: 'Unlock and preview' }).click();
   await expect(library.getByRole('heading', { name: 'Review backup restore' })).toBeVisible();
   await expect(library.getByRole('dialog')).toContainText(

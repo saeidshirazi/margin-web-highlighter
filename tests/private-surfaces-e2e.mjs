@@ -170,14 +170,17 @@ try {
     await auth.getByRole('button', { name: 'Show master password', exact: true }).click();
     const revealedField = await auth.getByLabel('Master password', { exact: true }).elementHandle();
     await auth.getByRole('button', { name: 'Close', exact: true }).click();
-    assert.deepEqual(
-      await revealedField.evaluate((input) => ({
-        value: input.value,
-        defaultValue: input.defaultValue,
-        type: input.type,
-      })),
-      { value: '', defaultValue: '', type: 'password' },
-    );
+    // dialog.close() queues its close event; await cleanup even on faster CI runners.
+    // Retain the handle so removal cannot hide an uncleared password field.
+    await expect
+      .poll(() =>
+        revealedField.evaluate((input) => ({
+          value: input.value,
+          defaultValue: input.defaultValue,
+          type: input.type,
+        })),
+      )
+      .toEqual({ value: '', defaultValue: '', type: 'password' });
     await revealedField.dispose();
     await trigger();
     const editor = await authenticate(page);
