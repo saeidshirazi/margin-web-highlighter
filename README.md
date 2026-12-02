@@ -2,7 +2,7 @@
 
 Margin is a free, open-source web highlighter and research library. Keep useful passages and your own thoughts together, with your library stored in your browser by default. Encrypt selected notes and saved highlights when you want them protected by a master password.
 
-[Chrome Web Store](https://chromewebstore.google.com/detail/margin-%E2%80%94-local-web-highli/ghjfaohnopcmacpmjlojocdjlpmdbfhl) · [GitHub downloads](https://github.com/saeidshirazi/margin-web-highlighter/releases/latest) · [Getting started](docs/GETTING-STARTED.md) · [Privacy](PRIVACY.md) · [Release notes](CHANGELOG.md)
+[Chrome Web Store](https://chromewebstore.google.com/detail/margin-%E2%80%94-local-web-highli/ghjfaohnopcmacpmjlojocdjlpmdbfhl) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/margin-highlights-notes/) · [GitHub downloads](https://github.com/saeidshirazi/margin-web-highlighter/releases/latest) · [Getting started](docs/GETTING-STARTED.md) · [Privacy](PRIVACY.md) · [Release notes](CHANGELOG.md)
 
 ![Margin library with nested collections, colored highlights, saved documents and a locked private note](docs/images/library-overview.png)
 
@@ -37,11 +37,11 @@ You can use the core features without an account or subscription. Margin does no
 | **Chrome**         | [Chrome Web Store listing](https://chromewebstore.google.com/detail/margin-%E2%80%94-local-web-highli/ghjfaohnopcmacpmjlojocdjlpmdbfhl), or the `-chrome.zip` asset in the latest GitHub release |
 | **Microsoft Edge** | The `-edge.zip` asset in the [latest GitHub release](https://github.com/saeidshirazi/margin-web-highlighter/releases/latest)                                                                     |
 | **Brave**          | The `-brave.zip` asset in the [latest GitHub release](https://github.com/saeidshirazi/margin-web-highlighter/releases/latest)                                                                    |
-| **Firefox**        | The `-firefox-unsigned.xpi` asset for [temporary installation](docs/INSTALL.md#mozilla-firefox); a permanently installable signed build is not available yet                                     |
+| **Firefox**        | [Install from Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/margin-highlights-notes/) for the signed version and automatic updates                                             |
 
 For a manual Chromium installation, extract the ZIP for your browser, enable **Developer mode** on its extensions page, and choose **Load unpacked**. Select the folder containing `manifest.json`, then refresh the website you want to highlight. Open PDFs through **Margin library -> Add to library -> PDF**.
 
-The Web Store has its own review cycle, so its version can differ from the latest GitHub release. Store and manual installations can also have separate libraries: export a full JSON backup before switching between them.
+Browser stores have their own review cycles, so their versions can differ from the latest GitHub release. Store and manual installations can also have separate libraries: export a full JSON backup before switching between them.
 
 **Already installed manually?** Keep a backup, replace files in the same browser-specific folder, and reload the existing extension entry. Refresh website tabs and reopen the library. Do not uninstall to update. [Update without losing your library](docs/INSTALL.md#update-without-losing-your-library).
 
