@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.25
+
+- Prepare the current Firefox build for public AMO submission with a new version number because 0.9.24 was already used for self-distribution. Features and application behavior are unchanged from 0.9.24.
+
 ## 0.9.24
 
 - Rename the private editor's save action to Save & lock, matching its encrypted-save and close behavior.
